@@ -4,7 +4,7 @@
  * assets, and an asset whose (relPath, size, lastModified) is unchanged is not re-analysed.
  */
 import { discover } from "../core/discover";
-import { cluster, groupSignature } from "../core/grouping";
+import { cluster, groupItemOf, groupSignature } from "../core/grouping";
 import { groupVerdicts, singleVerdict } from "../core/heuristic";
 import { dayOf, resolveTakenAt, sidecarFields } from "../core/metadata";
 import { mapLimit } from "../core/pool";
@@ -207,7 +207,7 @@ export async function regroup(db: LibraryDB, settings: Settings, job: JobContext
     const day = days[i];
     const rows = (await db.getAllFromIndex("assets", "day", day)).filter((a) => a.state === "active");
     const clusters = cluster(
-      rows.filter((r) => !r.error).map((r) => ({ relPath: r.relPath, day: r.day, kind: r.kind, hashes: r.kind === "video" ? (r.frameHashes ?? []) : r.phash ? [r.phash] : [] })),
+      rows.filter((r) => !r.error).map(groupItemOf),
       settings.similarity,
     );
     const byPath = new Map(rows.map((r) => [r.relPath, r]));

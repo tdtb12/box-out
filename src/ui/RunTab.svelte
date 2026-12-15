@@ -1,5 +1,7 @@
 <script lang="ts">
+  import { type ImpactSnapshot, MAX_SIMILARITY, impact } from "../core/impact";
   import type { Settings } from "../core/types";
+  import { buildImpactSnapshot } from "../jobs/impact";
   import { scan, regroup, type ScanResult } from "../jobs/scan";
   import { previewSuggest, suggest } from "../jobs/suggest";
   import type { Estimate } from "../llm/estimate";
@@ -7,6 +9,8 @@
   import { DEFAULT_CLAUDE_MODEL, DEFAULT_GEMINI_MODEL } from "../llm/models";
   import { HandleSource, pathInside } from "../platform/files";
   import { type Provider, keyStore } from "../platform/secrets";
+  import EdgePreview, { type SliderKey } from "./EdgePreview.svelte";
+  import SettingSlider, { type Measure } from "./SettingSlider.svelte";
   import { app } from "./state.svelte";
 
   const s = $derived(app.lib!.settings);
@@ -31,9 +35,43 @@
 
   const zones = Intl.supportedValuesOf?.("timeZone") ?? [];
 
-  function setNum(k: keyof Settings, v: string) {
-    const n = Number(v);
+  function setNum(k: keyof Settings, n: number) {
     if (Number.isFinite(n)) void app.saveSettings({ [k]: n } as Partial<Settings>);
+  }
+
+  // Numbers-only view of the library behind the settings preview; rebuilt after each scan or regroup.
+  let snapshot = $state.raw<ImpactSnapshot | null>(null);
+  let snapshotRev = $state(0);
+  $effect(() => {
+    const db = app.db;
+    void snapshotRev;
+    if (!db) return;
+    const ctrl = new AbortController();
+    buildImpactSnapshot(db, ctrl.signal).then(
+      (s) => { if (!ctrl.signal.aborted) snapshot = s; },
+      (e) => { if (!ctrl.signal.aborted) console.warn("Settings preview unavailable", e); },
+    );
+    return () => ctrl.abort();
+  });
+
+  /** The slider whose photos the preview shows: the one being dragged, or the last one touched. */
+  let active = $state<{ key: SliderKey; draft: number } | null>(null);
+  const previewOf = (key: SliderKey) => (draft: number) => (active = { key, draft });
+
+  /** One measure per setting: what `v` would flag, with the others held at their saved values. */
+  function measureOf(k: SliderKey) {
+    return (v: number): Measure | null => {
+      const snap = snapshot;
+      if (!snap?.total) return null;
+      const r = impact(snap, { ...s, [k]: v });
+      const all = snap.total.toLocaleString();
+      switch (k) {
+        case "similarity": return { n: r.groupedItems, text: `of ${all} in ${r.groups.toLocaleString()} look-alike group${r.groups === 1 ? "" : "s"}` };
+        case "blurThreshold": return { n: r.blurry, text: `of ${all} called blurry` };
+        case "darkThreshold": return { n: r.dark, text: `of ${all} called dark` };
+        case "minVideoSeconds": return { n: r.shortVideos, text: `of ${snap.videos.toLocaleString()} video${snap.videos === 1 ? "" : "s"} called accidental` };
+      }
+    };
   }
 
   function saveKey() {
@@ -63,12 +101,14 @@
     const result = await app.runJob("Local run", (job) => scan(app.db!, src, app.lib!.settings, job, excludeDir));
     if (!result) return false;
     lastScan = result;
+    snapshotRev++;
     app.toast(`Scanned ${result.assets.toLocaleString()} items: ${result.analyzed} analysed, ${result.unchanged} unchanged, ${result.groups} look-alike groups.`);
     return true;
   }
 
   async function regroupOnly() {
     await app.runJob("Regroup", (job) => regroup(app.db!, app.lib!.settings, job));
+    snapshotRev++;
   }
 
   async function refreshEstimate() {
@@ -156,11 +196,22 @@
 
   <section class="panel">
     <h3>Settings for {app.lib!.name}</h3>
+    <div class="fields sliders">
+      <SettingSlider label="Look-alike distance" title="Max differing bits (of 64) for two same-day shots to count as look-alikes. Higher groups more."
+        value={s.similarity} min={0} max={MAX_SIMILARITY} inputMax={MAX_SIMILARITY} step={1}
+        measure={measureOf("similarity")} onCommit={(v) => setNum("similarity", v)} onPreview={previewOf("similarity")} />
+      <SettingSlider label="Blur threshold" title="Below this sharpness a shot is called blurry. Higher flags more."
+        value={s.blurThreshold} min={0} max={300} step={5}
+        measure={measureOf("blurThreshold")} onCommit={(v) => setNum("blurThreshold", v)} onPreview={previewOf("blurThreshold")} />
+      <SettingSlider label="Dark threshold" title="Mean brightness (0-255) below which a shot is called dark. Higher flags more."
+        value={s.darkThreshold} min={0} max={100} inputMax={255} step={1}
+        measure={measureOf("darkThreshold")} onCommit={(v) => setNum("darkThreshold", v)} onPreview={previewOf("darkThreshold")} />
+      <SettingSlider label="Shortest video (s)" title="Clips shorter than this are called accidental. Higher flags more."
+        value={s.minVideoSeconds} min={0} max={10} step={0.5} format={(v) => `${v}s`}
+        measure={measureOf("minVideoSeconds")} onCommit={(v) => setNum("minVideoSeconds", v)} onPreview={previewOf("minVideoSeconds")} />
+    </div>
+    <EdgePreview db={app.db} {snapshot} settings={s} {active} />
     <div class="fields">
-      <label title="Max differing bits (of 64) for two shots to count as look-alikes">Look-alike distance <input type="number" min="0" max="20" value={s.similarity} onchange={(e) => setNum("similarity", e.currentTarget.value)} /></label>
-      <label title="Below this sharpness a photo is called blurry">Blur threshold <input type="number" min="0" step="5" value={s.blurThreshold} onchange={(e) => setNum("blurThreshold", e.currentTarget.value)} /></label>
-      <label title="Mean brightness 0-255 below which a shot is called dark">Dark threshold <input type="number" min="0" max="255" value={s.darkThreshold} onchange={(e) => setNum("darkThreshold", e.currentTarget.value)} /></label>
-      <label title="Clips shorter than this are called accidental">Shortest video (s) <input type="number" min="0" step="0.5" value={s.minVideoSeconds} onchange={(e) => setNum("minVideoSeconds", e.currentTarget.value)} /></label>
       <label>Time zone for days
         <select value={s.tz} onchange={(e) => app.saveSettings({ tz: e.currentTarget.value })}>
           <option value="">This device ({Intl.DateTimeFormat().resolvedOptions().timeZone})</option>
