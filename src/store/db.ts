@@ -51,7 +51,7 @@ export interface MoveRecord {
 }
 
 interface LibrarySchema extends DBSchema {
-  assets: { key: string; value: AssetRecord; indexes: { day: string; state: string } };
+  assets: { key: string; value: AssetRecord; indexes: { day: string; state: string; sharpness: number; brightness: number; duration: number } };
   thumbs: { key: string; value: Blob };
   groups: { key: string; value: GroupRecord; indexes: { day: string } };
   verdicts: { key: number; value: VerdictRecord; indexes: { relPath: string } };
@@ -97,17 +97,27 @@ export function newLibrary(name: string, sourceKind: SourceKind, root?: FileSyst
 
 /** One database per library, so libraries never share or collide on relPaths. */
 export function openLibraryDb(id: string): Promise<LibraryDB> {
-  return openDB<LibrarySchema>(`box-out:${id}`, 1, {
-    upgrade(db) {
-      const assets = db.createObjectStore("assets", { keyPath: "relPath" });
-      assets.createIndex("day", "day");
-      assets.createIndex("state", "state");
-      db.createObjectStore("thumbs");
-      db.createObjectStore("groups", { keyPath: "sig" }).createIndex("day", "day");
-      db.createObjectStore("verdicts", { keyPath: "id", autoIncrement: true }).createIndex("relPath", "relPath");
-      db.createObjectStore("decisions", { keyPath: "relPath" });
-      db.createObjectStore("batches", { keyPath: "id" });
-      db.createObjectStore("moves", { keyPath: "id", autoIncrement: true }).createIndex("batchId", "batchId");
+  return openDB<LibrarySchema>(`box-out:${id}`, 2, {
+    upgrade(db, oldVersion, _newVersion, tx) {
+      if (oldVersion < 1) {
+        const assets = db.createObjectStore("assets", { keyPath: "relPath" });
+        assets.createIndex("day", "day");
+        assets.createIndex("state", "state");
+        db.createObjectStore("thumbs");
+        db.createObjectStore("groups", { keyPath: "sig" }).createIndex("day", "day");
+        db.createObjectStore("verdicts", { keyPath: "id", autoIncrement: true }).createIndex("relPath", "relPath");
+        db.createObjectStore("decisions", { keyPath: "relPath" });
+        db.createObjectStore("batches", { keyPath: "id" });
+        db.createObjectStore("moves", { keyPath: "id", autoIncrement: true }).createIndex("batchId", "batchId");
+      }
+      if (oldVersion < 2) {
+        // Score indexes for the settings preview: fetch the photos at a cut-off without loading the library.
+        // Rows with a null score are not valid keys, so they stay out of the index.
+        const assets = tx.objectStore("assets");
+        assets.createIndex("sharpness", "sharpness");
+        assets.createIndex("brightness", "brightness");
+        assets.createIndex("duration", "duration");
+      }
     },
   });
 }
