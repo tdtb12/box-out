@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.wrangler/
+test-results/
+playwright-report/
+.DS_Store
+# Personal photo libraries must never be committed.
+Takeout/
+*.box-out-deleted/
