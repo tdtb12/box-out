@@ -145,9 +145,15 @@ export async function decisions(db: LibraryDB): Promise<Map<string, Action>> {
   return new Map((await db.getAll("decisions")).map((d) => [d.relPath, d.action]));
 }
 
-export async function setDecision(db: LibraryDB, relPath: string, action: Action | null): Promise<void> {
-  if (action === null) await db.delete("decisions", relPath);
-  else await db.put("decisions", { relPath, action, decidedAt: new Date().toISOString() });
+/** Writes manual decisions in one transaction; null clears one. A bulk mark costs one commit, not one per item. */
+export async function setDecisions(db: LibraryDB, changes: ReadonlyMap<string, Action | null>): Promise<void> {
+  const tx = db.transaction("decisions", "readwrite");
+  const decidedAt = new Date().toISOString();
+  for (const [relPath, action] of changes) {
+    if (action === null) void tx.store.delete(relPath);
+    else void tx.store.put({ relPath, action, decidedAt });
+  }
+  await tx.done;
 }
 
 export async function activeAssets(db: LibraryDB): Promise<AssetRecord[]> {

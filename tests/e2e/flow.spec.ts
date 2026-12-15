@@ -32,6 +32,35 @@ test("local run → review → apply → manifests → restore leaves the librar
   await expect(second.locator(".badge")).toHaveText(/KEEP · you/);
   await expect(group.getByRole("article", { name: "IMG_0001.jpg", exact: true }).locator(".badge")).toHaveText(/DELETE · you/);
 
+  // On a narrow window the group overflows its row: wheel, wind buttons and ←/→ all reach the last frame.
+  const viewport = page.viewportSize()!;
+  await page.setViewportSize({ width: 720, height: viewport.height });
+  const row = group.locator(".cards");
+  const scrollLeft = () => row.evaluate((el) => el.scrollLeft);
+  const fullyInRow = (name: string) =>
+    row.evaluate((el, n) => {
+      const r = el.getBoundingClientRect();
+      const c = el.querySelector(`[aria-label="${n}"]`)!.getBoundingClientRect();
+      return c.left >= r.left - 1 && c.right <= r.right + 1;
+    }, name);
+  await expect(row).toHaveClass(/can-right/);
+  await row.hover();
+  await page.mouse.wheel(0, 2000);
+  await expect.poll(scrollLeft).toBeGreaterThan(0);
+  await expect(row).not.toHaveClass(/can-right/);
+  expect(await fullyInRow("IMG_0003.jpg")).toBe(true);
+  await group.getByRole("button", { name: "Wind back" }).click();
+  await expect.poll(scrollLeft).toBe(0);
+  const names = await group.locator(".card").evaluateAll((cs) => cs.map((c) => c.getAttribute("aria-label")!));
+  // "Only this" left the cursor on IMG_0002; step back to the first frame, then to the last.
+  await page.keyboard.press("ArrowLeft");
+  await expect(group.getByRole("article", { name: names[0], exact: true })).toHaveAttribute("aria-current", "true");
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowRight");
+  await expect(group.getByRole("article", { name: names[2], exact: true })).toHaveAttribute("aria-current", "true");
+  await expect.poll(() => fullyInRow(names[2])).toBe(true);
+  await page.setViewportSize(viewport);
+
   // Local verdicts on singles.
   await page.getByRole("tab", { name: /All photos & videos/ }).click();
   await page.getByLabel("Show").selectOption("delete");
@@ -183,6 +212,32 @@ test("with no look-alikes, Review opens on every item by day and marks from the 
   await page.getByRole("button", { name: "Multi line" }).click();
   await expect(page.locator(".gridrow .card")).toHaveCount(7);
   await expect(card("IMG_0001.jpg")).toHaveAttribute("aria-current", "true");
+
+  // Multi-select: tick two frames and mark them together; the selection clears after.
+  const selectBar = page.getByRole("group", { name: "Selection" });
+  const tick = (name: string) => card(name).getByRole("checkbox", { name: `Select ${name}` }).click();
+  await tick("IMG_0001.jpg");
+  await tick("IMG_0010.jpg");
+  await expect(card("IMG_0010.jpg").getByRole("checkbox")).toHaveAttribute("aria-checked", "true");
+  await expect(selectBar).toContainText("2 selected");
+  await selectBar.getByRole("button", { name: "Delete" }).click();
+  await expect(card("IMG_0001.jpg").locator(".badge")).toHaveText("DELETE · you");
+  await expect(card("IMG_0010.jpg").locator(".badge")).toHaveText("DELETE · you");
+  await expect(deleteCount).toHaveText("5");
+  await expect(selectBar).toHaveCount(0);
+  await expect(page.locator(".card.selected")).toHaveCount(0);
+  // Clear mark hands both back to the suggestion.
+  await tick("IMG_0001.jpg");
+  await tick("IMG_0010.jpg");
+  await selectBar.getByRole("button", { name: "Clear mark" }).click();
+  await expect(card("IMG_0001.jpg").locator(".badge")).toHaveText("KEEP");
+  await expect(deleteCount).toHaveText("3");
+  // Esc deselects without marking anything.
+  await tick("IMG_0011.jpg");
+  await expect(selectBar).toContainText("1 selected");
+  await page.keyboard.press("Escape");
+  await expect(selectBar).toHaveCount(0);
+  await expect(deleteCount).toHaveText("3");
 
   expect(errors).toEqual([]);
 });

@@ -281,6 +281,8 @@ ul.plain > li:last-child { border-bottom: none; }
   font: 400 12px/16px var(--font-mono); letter-spacing: 0.4px; text-transform: uppercase; color: var(--on-surface-variant);
 }
 .hints kbd { text-transform: none; }
+.selectbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.selectbar .tc strong { font-weight: 700; color: var(--on-surface); }
 .segmented {
   display: inline-flex; gap: 2px; padding: 4px; border-radius: var(--r-md);
   background: var(--surface-low); border: 1px solid var(--outline-variant);
@@ -324,6 +326,20 @@ ul.plain > li:last-child { border-bottom: none; }
 .cardhead .kind {
   padding: 1px 7px; border-radius: 9999px; border: 1px solid var(--outline-variant);
   font: 500 10px/14px var(--font-mono); letter-spacing: 0.4px; color: var(--on-surface-variant);
+}
+.cardhead .select {
+  width: 20px; height: 20px; min-height: 20px; padding: 0; flex: none; border-radius: var(--r-sm);
+  border: 1.5px solid var(--outline); background: var(--surface);
+}
+.cardhead .select:hover:not(:disabled) { border-color: var(--primary-container); background: var(--surface); }
+.cardhead .select svg { width: 14px; height: 14px; stroke-width: 2.2; opacity: 0; }
+.cardhead .select[aria-checked="true"], .cardhead .select[aria-checked="true"]:hover:not(:disabled) {
+  background: var(--primary-container); border-color: var(--primary-container); color: var(--on-primary-container);
+}
+.cardhead .select[aria-checked="true"] svg { opacity: 1; }
+.card.selected, .card.selected:hover {
+  border-color: var(--primary-container);
+  box-shadow: inset 0 0 0 2px var(--primary-container), inset 0 0 0 999px color-mix(in srgb, var(--primary-container) 8%, transparent);
 }
 .card .badge { font-size: 10px; }
 .card .badge.keep { background: var(--surface); }
@@ -379,7 +395,17 @@ button[aria-pressed="true"].d, button[aria-pressed="true"].d:hover:not(:disabled
 .grouphead { height: 28px; display: flex; align-items: center; gap: 10px; font-size: 13px; flex: none; }
 .grouphead strong { font: 700 16px/22px var(--font-display); }
 .grouprow.focused .housing { border-color: var(--primary-container); }
-.grouprow .cards { display: flex; gap: 16px; overflow-x: auto; }
+/* Positioned so it is its cards' offsetParent (revealX in hscroll.ts measures from it). */
+.grouprow .cards { position: relative; display: flex; gap: 16px; overflow-x: auto; }
+/* Fade the edge that has more frames beyond it (classes set by the hscroll action). */
+.grouprow .cards.can-right { mask-image: linear-gradient(to right, #000 calc(100% - 56px), transparent); }
+.grouprow .cards.can-left { mask-image: linear-gradient(to left, #000 calc(100% - 56px), transparent); }
+.grouprow .cards.can-left.can-right { mask-image: linear-gradient(to right, transparent, #000 56px, #000 calc(100% - 56px), transparent); }
+.grouphead .winds { display: inline-flex; gap: 6px; }
+.grouphead .winds button.round { width: 28px; height: 28px; min-height: 28px; }
+/* Only when the row overflows; each button rests at its end. */
+.grouprow:has(.cards:not(.can-left):not(.can-right)) .winds { visibility: hidden; }
+.grouprow:has(.cards:not(.can-left)) .winds .back, .grouprow:has(.cards:not(.can-right)) .winds .fwd { opacity: 0.35; pointer-events: none; }
 .grouprow .cards > .card { width: 280px; flex: 0 0 280px; }
 
 /* Single line: the flatbed's film path in the page column, then the viewer and log sheet for the focused frame. */

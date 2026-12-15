@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
+  import { wheelToX } from "./hscroll";
 
   /** Rows of known size; only the visible ones (plus a few) are mounted, so a 100k-item
    * library costs the same DOM and thumbnail memory as one screenful. Give either one
@@ -74,17 +75,9 @@
     viewport.scrollBy(horizontal ? { left: delta, behavior: "smooth" } : { top: delta, behavior: "smooth" });
   }
 
-  // A mouse wheel scrolls vertically; on the strip it should wind the film instead.
-  // Non-passive so it can take over the scroll, which an onwheel attribute cannot.
+  // On the strip a mouse wheel winds the film instead of scrolling the page.
   $effect(() => {
-    if (!horizontal) return;
-    const onWheel = (e: WheelEvent) => {
-      if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
-      viewport.scrollLeft += e.deltaMode === 1 ? e.deltaY * 32 : e.deltaY;
-      e.preventDefault();
-    };
-    viewport.addEventListener("wheel", onWheel, { passive: false });
-    return () => viewport.removeEventListener("wheel", onWheel);
+    if (horizontal) return wheelToX(viewport);
   });
 </script>
 

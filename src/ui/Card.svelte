@@ -10,9 +10,11 @@
     code,
     keeper = false,
     focused = false,
+    selected = false,
     onDecide,
     onOnly,
     onOpen,
+    onSelect,
   }: {
     item: ReviewItem;
     /** Frame number printed on the frame edge, e.g. "07". */
@@ -20,16 +22,25 @@
     keeper?: boolean;
     /** The keyboard cursor of the browse grid or strip. */
     focused?: boolean;
+    /** Part of the multi-selection the bulk Keep / Delete / Clear act on. */
+    selected?: boolean;
     onDecide: (action: Action) => void;
     onOnly?: () => void;
     onOpen: () => void;
+    /** Shows the select box; called when it is clicked. */
+    onSelect?: () => void;
   } = $props();
 
   const src = $derived(item.shown ? (item.shown.source === "heuristic" ? "local" : item.shown.model || item.shown.source) : "");
 </script>
 
-<article class="card final-{item.final}" class:keeper class:focused aria-current={focused ? "true" : undefined} aria-label={nameOf(item.relPath)}>
+<article class="card final-{item.final}" class:keeper class:focused class:selected aria-current={focused ? "true" : undefined} aria-label={nameOf(item.relPath)}>
   <div class="cardhead">
+    {#if onSelect}
+      <button class="select" role="checkbox" aria-checked={selected} aria-label="Select {nameOf(item.relPath)}" title={selected ? "Deselect" : "Select"} onclick={onSelect}>
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5 6.5 11.5 12.5 5" /></svg>
+      </button>
+    {/if}
     {#if code}<span class="code">{code}</span>{/if}
     {#if item.kind !== "photo"}<span class="kind">{item.kind === "live" ? "LIVE" : "VIDEO"}</span>{/if}
     <span class="spacer"></span>

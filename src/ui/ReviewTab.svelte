@@ -4,8 +4,9 @@
   import { CATEGORIES, type Action } from "../core/types";
   import { apply, deletedRoot, exportBatch } from "../jobs/apply";
   import { DELETED_DIR_NAME, HandleSource } from "../platform/files";
-  import { setDecision } from "../store/db";
+  import { setDecisions } from "../store/db";
   import { app, formatBytes, type ReviewItem } from "./state.svelte";
+  import { hscroll, revealX } from "./hscroll";
   import Card from "./Card.svelte";
   import Inspector from "./Inspector.svelte";
   import Lightbox from "./Lightbox.svelte";
@@ -23,6 +24,11 @@
   let query = $state("");
   let width = $state(1200);
   let focusedGroup = $state(0);
+  /** Index of the keyboard cursor within the focused look-alike group. */
+  let focusedCard = $state(0);
+  /** relPaths ticked for a bulk mark. Replaced, never mutated, so it stays a plain Set. */
+  let selected = $state.raw<Set<string>>(new Set());
+  let root: HTMLDivElement;
   /** Index into `browse.items`. */
   let focusedItem = $state(0);
   /** `group` null means the browse grid; the viewer walks the live list, so its badges follow decisions. */
@@ -106,9 +112,29 @@
   const deleteBytes = $derived(toDelete.reduce((n, it) => n + it.size, 0));
   const deleteFiles = $derived(toDelete.reduce((n, it) => n + 1 + it.companions, 0));
 
+  /** Selected items still in the library (an apply removes some), in library order. */
+  const selectedItems = $derived(selected.size ? app.items.filter((it) => selected.has(it.relPath)) : []);
+
   async function persist(changes: Map<string, Action | null>) {
-    for (const [p, a] of changes) await setDecision(app.db!, p, a);
+    await setDecisions(app.db!, changes);
     app.patchDecisions(changes);
+  }
+
+  function toggleSelect(item: ReviewItem) {
+    const next = new Set(selected);
+    if (!next.delete(item.relPath)) next.add(item.relPath);
+    selected = next;
+  }
+
+  function clearSelection() {
+    selected = new Set();
+  }
+
+  /** Sets (never toggles) the same decision on every selected item; null clears their marks. */
+  function bulk(action: Action | null) {
+    const changes = new Map(selectedItems.map((it): [string, Action | null] => [it.relPath, action]));
+    clearSelection();
+    void persist(changes);
   }
 
   /** Clicking the decision already chosen clears it, so the suggestion counts again. Null clears it outright. */
@@ -173,23 +199,61 @@
     return true;
   }
 
+  function focusGroupCard(group: number, card: number) {
+    focusedGroup = group;
+    focusedCard = card;
+  }
+
+  /** Brings the focused group into view, then its focused card into view within the row. */
+  async function revealGroupCard() {
+    list?.scrollToIndex(focusedGroup);
+    await tick();
+    const row = root.querySelector<HTMLElement>(".grouprow.focused .cards");
+    const card = row?.children[focusedCard];
+    if (row && card instanceof HTMLElement) revealX(row, card);
+  }
+
+  /** Wind a look-alike row about a screenful sideways. */
+  function windRow(e: MouseEvent, dir: 1 | -1) {
+    const row = (e.currentTarget as HTMLElement).closest(".grouprow")?.querySelector<HTMLElement>(".cards");
+    row?.scrollBy({ left: dir * row.clientWidth * 0.8, behavior: "smooth" });
+  }
+
+  function onGroupKey(e: KeyboardEvent): boolean {
+    if (!groups.length) return false;
+    const gi = Math.min(focusedGroup, groups.length - 1);
+    const g = groups[gi];
+    const last = Math.min(g.length, MAX_ROW_CARDS) - 1;
+    const ci = Math.min(focusedCard, last);
+    if (e.key === "ArrowDown") focusGroupCard(Math.min(groups.length - 1, gi + 1), 0);
+    else if (e.key === "ArrowUp") focusGroupCard(Math.max(0, gi - 1), 0);
+    else if (e.key === "ArrowRight") focusGroupCard(gi, Math.min(last, ci + 1));
+    else if (e.key === "ArrowLeft") focusGroupCard(gi, Math.max(0, ci - 1));
+    else if (/^[1-9]$/.test(e.key)) {
+      const m = g[Number(e.key) - 1];
+      if (m) onlyThis(g, m);
+    } else if (e.key === "k") decide(g[ci], "keep", false);
+    else if (e.key === "d") decide(g[ci], "delete", false);
+    else if (e.key === "u") decide(g[ci], null);
+    else if ((e.key === "Enter" || e.key === " ") && !(e.target instanceof HTMLButtonElement)) lightbox = { group: gi, index: ci };
+    else return false;
+    if (e.key.startsWith("Arrow")) {
+      if (document.activeElement instanceof HTMLButtonElement && document.activeElement.closest(".review")) document.activeElement.blur();
+      void revealGroupCard();
+    }
+    return true;
+  }
+
   onMount(() => {
     const onKey = (e: KeyboardEvent) => {
       if (lightbox || applyDialog.open || e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || e.target instanceof HTMLTextAreaElement) return;
-      if (view === "all") {
-        if (onGridKey(e)) e.preventDefault();
+      if (e.key === "Escape" && selected.size) {
+        clearSelection();
+        e.preventDefault();
         return;
       }
-      if (e.key === "ArrowDown" || e.key === "ArrowRight") focusedGroup = Math.min(groups.length - 1, focusedGroup + 1);
-      else if (e.key === "ArrowUp" || e.key === "ArrowLeft") focusedGroup = Math.max(0, focusedGroup - 1);
-      else if (/^[1-9]$/.test(e.key)) {
-        const g = groups[focusedGroup];
-        const m = g?.[Number(e.key) - 1];
-        if (m) onlyThis(g, m);
-      } else return;
-      e.preventDefault();
-      list?.scrollToIndex(focusedGroup);
+      if (view === "all" ? onGridKey(e) : onGroupKey(e)) e.preventDefault();
     };
     addEventListener("keydown", onKey);
     return () => removeEventListener("keydown", onKey);
@@ -213,7 +277,7 @@
   }
 </script>
 
-<div class="review" bind:clientWidth={width}>
+<div class="review" bind:this={root} bind:clientWidth={width}>
   <div class="reviewbar">
     <div class="bar">
       <div class="segmented" role="tablist" aria-label="Review">
@@ -242,9 +306,20 @@
   </div>
   <div class="statusbar">
     <div class="bar">
-      {#if view === "groups"}
+      {#if selectedItems.length}
+        <div class="selectbar" role="group" aria-label="Selection">
+          <span class="tc"><strong>{selectedItems.length.toLocaleString()}</strong> selected</span>
+          <button class="small k" onclick={() => bulk("keep")}>Keep</button>
+          <button class="small d" onclick={() => bulk("delete")}>Delete</button>
+          <button class="small" title="Remove your mark so the suggestion counts again" onclick={() => bulk(null)}>Clear mark</button>
+          <button class="small" title="Deselect all (Esc)" onclick={clearSelection}>
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5 5.5l9 9M14.5 5.5l-9 9" /></svg>
+            Deselect
+          </button>
+        </div>
+      {:else if view === "groups"}
         {#if groups.length}<span class="tc">GRP {frameCode(Math.min(focusedGroup, groups.length - 1))} / {frameCode(groups.length - 1)}</span>{/if}
-        <span class="hints"><kbd>↑</kbd><kbd>↓</kbd> group · <kbd>1</kbd>–<kbd>9</kbd> keep only that one · click a frame to open it</span>
+        <span class="hints"><kbd>↑</kbd><kbd>↓</kbd> group · <kbd>←</kbd><kbd>→</kbd> frame · <kbd>k</kbd><kbd>d</kbd><kbd>u</kbd> mark · <kbd>1</kbd>–<kbd>9</kbd> keep only that one · <kbd>Enter</kbd> open</span>
       {:else}
         {#if focused}<span class="tc">FR {frameCode(focusIndex)} / {frameCode(browse.items.length - 1)}</span>{/if}
         <span class="hints">
@@ -252,6 +327,8 @@
           {#if reel === "single"}<kbd>←</kbd><kbd>→</kbd> frame · <kbd>↑</kbd><kbd>↓</kbd> day{:else}arrows move{/if}
           · <kbd>k</kbd><kbd>d</kbd><kbd>u</kbd> mark · <kbd>Enter</kbd> open
         </span>
+      {/if}
+      {#if view === "all"}
         <span class="spacer"></span>
         <div class="segmented" role="group" aria-label="Display">
           <button aria-pressed={reel === "single"} onclick={() => setReel("single")} title="One filmstrip, scrolls sideways">
@@ -285,17 +362,29 @@
                 <span class="muted">{g.length} similar {g[0].kind === "video" ? "videos" : "photos"}</span>
                 <span class="pill keep">keep {g.filter((m) => m.final === "keep").length}</span>
                 <span class="pill delete">delete {g.filter((m) => m.final === "delete").length}</span>
+                <span class="spacer"></span>
+                <span class="winds">
+                  <button class="round back" aria-label="Wind back" title="Wind back" onclick={(e) => windRow(e, -1)}>
+                    <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12.5 4.5 7 10l5.5 5.5" /></svg>
+                  </button>
+                  <button class="round fwd" aria-label="Wind forward" title="Wind forward" onclick={(e) => windRow(e, 1)}>
+                    <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7.5 4.5 13 10l-5.5 5.5" /></svg>
+                  </button>
+                </span>
               </div>
               <div class="housing">
-                <div class="cards">
+                <div class="cards" use:hscroll>
                   {#each g.slice(0, MAX_ROW_CARDS) as m, j (m.relPath)}
                     <Card
                       item={m}
                       code={frameCode(j)}
                       keeper={m.relPath === keeperPath}
-                      onDecide={(a) => decide(m, a)}
-                      onOnly={() => onlyThis(g, m)}
-                      onOpen={() => { focusedGroup = i; lightbox = { group: i, index: j }; }}
+                      focused={i === focusedGroup && j === focusedCard}
+                      selected={selected.has(m.relPath)}
+                      onDecide={(a) => { focusGroupCard(i, j); decide(m, a); }}
+                      onOnly={() => { focusGroupCard(i, j); onlyThis(g, m); }}
+                      onOpen={() => { focusGroupCard(i, j); lightbox = { group: i, index: j }; }}
+                      onSelect={() => { focusGroupCard(i, j); toggleSelect(m); }}
                     />
                   {/each}
                   {#if g.length > MAX_ROW_CARDS}
@@ -336,8 +425,10 @@
                       item={m}
                       code={frameCode(seg - strip!.dayAt(s).start)}
                       focused={seg === focusIndex}
+                      selected={selected.has(m.relPath)}
                       onDecide={(a) => { focusedItem = seg; decide(m, a); }}
                       onOpen={() => { focusedItem = seg; lightbox = { group: null, index: seg }; }}
+                      onSelect={() => { focusedItem = seg; toggleSelect(m); }}
                     />
                   </div>
                 {:else}
@@ -381,8 +472,10 @@
                       item={m}
                       code={frameCode(at - rowModel.header.start)}
                       focused={at === focusIndex}
+                      selected={selected.has(m.relPath)}
                       onDecide={(a) => { focusedItem = at; decide(m, a); }}
                       onOpen={() => { focusedItem = at; lightbox = { group: null, index: at }; }}
+                      onSelect={() => { focusedItem = at; toggleSelect(m); }}
                     />
                   {/each}
                 </div>
