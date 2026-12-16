@@ -51,10 +51,21 @@ export interface AssetRecord extends DiscoveredAsset, Analysis {
   analyzedAt: string;
 }
 
+/** Which local-run reason a heuristic verdict carries, so the UI can word it in any language. */
+export type ReasonKey = "shortClip" | "screenshot" | "dark" | "blurry" | "undecodable" | "good" | "groupKeeper" | "groupDuplicate";
+
+export interface ReasonCode {
+  key: ReasonKey;
+  params?: Record<string, string | number>;
+}
+
 export interface Verdict {
   action: Action;
   category: Category;
+  /** English text: what manifests, search and AI hints use. */
   reason: string;
+  /** Set on heuristic verdicts only; AI reasons are already in the language they were asked for. */
+  code?: ReasonCode;
 }
 
 export interface VerdictRecord extends Verdict {

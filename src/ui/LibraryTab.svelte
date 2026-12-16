@@ -3,6 +3,9 @@
   import { DELETED_DIR_NAME, InputSource, supportsDirectoryPicker } from "../platform/files";
   import { type LibraryRecord, forgetLibrary, storageEstimate } from "../store/db";
   import { app, formatBytes } from "./state.svelte";
+  import { i18n } from "./i18n/locale.svelte";
+
+  const t = $derived(i18n.t.library);
 
   const canPick = supportsDirectoryPicker();
   const testSource = new URLSearchParams(location.search).get("source") === "opfs";
@@ -21,7 +24,7 @@
       await app.openPicked(root);
       app.tab = "run";
     } catch (e) {
-      if ((e as DOMException).name !== "AbortError") app.toast(`Could not open the folder: ${(e as Error).message}`, "error");
+      if ((e as DOMException).name !== "AbortError") app.toast(t.couldNotOpen((e as Error).message), "error");
     }
   }
 
@@ -34,13 +37,13 @@
 
   async function reopen(lib: LibraryRecord) {
     if (lib.sourceKind === "input") {
-      app.toast("Pick the same folder again to rescan or export; its review is opened now.");
+      app.toast(t.pickAgain);
     }
     if (await app.reconnect(lib)) app.tab = lib.sourceKind === "input" ? "review" : "run";
   }
 
   async function forget(lib: LibraryRecord) {
-    if (!confirm(`Forget "${lib.name}"? This removes box-out's scan results and history for it from this browser. Your files are not touched.`)) return;
+    if (!confirm(t.confirmForget(lib.name))) return;
     await forgetLibrary(lib.id);
     if (app.lib?.id === lib.id) {
       app.db?.close();
@@ -64,62 +67,56 @@
 
 <div class="page">
   <section class="panel">
-    <h2>Open a photo library</h2>
-    <p class="muted">
-      Pick the folder that holds your photos and videos — an unzipped Google Takeout export or any folder. Everything runs in this
-      tab: files are read from your disk and nothing is uploaded unless you start a <strong>Full run</strong> with your own AI key.
-    </p>
+    <h2>{t.openHeading}</h2>
+    <p class="muted">{t.openIntro1}<strong>{t.openIntroFullRun}</strong>{t.openIntro2}</p>
     <div class="row">
       {#if canPick}
-        <button class="primary" onclick={pick}>Open folder…</button>
-        <span class="muted small">box-out can move rejected files into a deleted folder for you.</span>
+        <button class="primary" onclick={pick}>{t.openFolder}</button>
+        <span class="muted small">{t.canMove}</span>
       {/if}
       <label class="button">
-        {canPick ? "Open read-only…" : "Open folder…"}
+        {canPick ? t.openReadOnly : t.openFolder}
         <input bind:this={input} type="file" webkitdirectory multiple hidden onchange={picked} />
       </label>
-      {#if testSource}<button onclick={async () => { await app.openOpfs(); app.tab = "run"; }}>Open test library (OPFS)</button>{/if}
+      {#if testSource}<button onclick={async () => { await app.openOpfs(); app.tab = "run"; }}>{t.openTest}</button>{/if}
     </div>
     {#if !canPick}
-      <p class="note small" style="margin-top:0.8rem">
-        This browser can read a folder but not move files. You can scan and review here; at the end box-out gives you a delete list and a
-        script that moves the files. For one-click moves, use Chrome or Edge on a computer.
-      </p>
+      <p class="note small" style="margin-top:0.8rem">{t.readOnlyBrowser}</p>
     {/if}
   </section>
 
   {#if app.lib}
     <section class="panel">
-      <h3>Deleted folder</h3>
+      <h3>{t.deletedHeading}</h3>
       {#if app.source?.canWrite}
         <p>
-          Apply moves rejected files to
-          {#if app.lib.deletedRoot}<strong>{app.lib.deletedRoot.name}</strong> (a folder you chose){:else}<code>{DELETED_DIR_NAME}</code> inside
-            <strong>{app.lib.name}</strong>{/if}, never deleting anything. Scans skip that folder.
+          {t.applyMovesTo}
+          {#if app.lib.deletedRoot}<strong>{app.lib.deletedRoot.name}</strong> {t.folderYouChose}{:else}<code>{DELETED_DIR_NAME}</code>{t.inside}
+            <strong>{app.lib.name}</strong>{/if}{t.neverDeleting}
         </p>
         <div class="row">
-          {#if canPick && app.lib.sourceKind === "fsa"}<button onclick={chooseDeleted}>Choose another folder…</button>{/if}
-          {#if app.lib.deletedRoot}<button onclick={() => app.updateLib({ deletedRoot: undefined })}>Use the folder inside the library</button>{/if}
+          {#if canPick && app.lib.sourceKind === "fsa"}<button onclick={chooseDeleted}>{t.chooseAnother}</button>{/if}
+          {#if app.lib.deletedRoot}<button onclick={() => app.updateLib({ deletedRoot: undefined })}>{t.useInside}</button>{/if}
         </div>
       {:else}
-        <p class="muted">Read-only library: Apply exports a delete list and move scripts instead of moving files.</p>
+        <p class="muted">{t.readOnlyLibrary}</p>
       {/if}
     </section>
   {/if}
 
   {#if app.libraries.length}
     <section class="panel">
-      <h3>Libraries in this browser</h3>
+      <h3>{t.librariesHeading}</h3>
       <ul class="plain">
         {#each app.libraries as lib (lib.id)}
           <li>
             <span>
               <strong>{lib.name}</strong>
-              <span class="muted small">· {lib.sourceKind === "fsa" ? "folder" : lib.sourceKind === "input" ? "read-only" : "test"} · opened {new Date(lib.openedAt).toLocaleString()}</span>
+              <span class="muted small">· {lib.sourceKind === "fsa" ? t.kindFolder : lib.sourceKind === "input" ? t.kindReadOnly : t.kindTest} · {t.opened(new Date(lib.openedAt).toLocaleString(i18n.t.dateLocale))}</span>
             </span>
             <span class="row">
-              <button class="small" onclick={() => reopen(lib)}>{app.lib?.id === lib.id ? "Reconnect" : "Open"}</button>
-              <button class="small" onclick={() => forget(lib)}>Forget</button>
+              <button class="small" onclick={() => reopen(lib)}>{app.lib?.id === lib.id ? t.reconnect : i18n.t.common.open}</button>
+              <button class="small" onclick={() => forget(lib)}>{t.forget}</button>
             </span>
           </li>
         {/each}
@@ -129,9 +126,8 @@
 
   <section class="panel small muted">
     <p>
-      Scan results and thumbnails are stored in this browser for this site{#if storage}: {formatBytes(storage.usage)} used of
-        {formatBytes(storage.quota)} available{/if}.
-      {persisted ? "Storage is persistent." : "The browser may clear it under storage pressure; scanning again rebuilds it."}
+      {t.storage}{#if storage}{t.storageUse(formatBytes(storage.usage), formatBytes(storage.quota))}{/if}{t.storageEnd}
+      {persisted ? t.persistent : t.notPersistent}
     </p>
   </section>
 </div>

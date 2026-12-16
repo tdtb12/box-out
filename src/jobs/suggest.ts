@@ -60,7 +60,7 @@ export async function previewSuggest(db: LibraryDB, settings: Settings, provider
 }
 
 export async function suggest(db: LibraryDB, source: LibrarySource, settings: Settings, reviewer: Reviewer, job: JobContext): Promise<RunStats> {
-  job.progress("Finding what still needs a verdict", 0, 0);
+  job.progress("finding", 0, 0);
   const total = (await pendingShape(db, settings, reviewer.source, reviewer.model)).length;
   const thumbFallback = async (row: AssetRecord) => {
     const t = await db.get("thumbs", row.relPath);
@@ -68,7 +68,7 @@ export async function suggest(db: LibraryDB, source: LibrarySource, settings: Se
     return t;
   };
   const stats: RunStats = { requests: 0, judged: 0, failedUnits: 0, inputTokens: 0, outputTokens: 0, errors: [] };
-  const label = `Asking ${reviewer.source === "gemini" ? "Gemini" : "Claude"}`;
+  const label = reviewer.source === "gemini" ? "askingGemini" : "askingClaude";
   let before = 0;
   const pool = new ImagePool(2);
   try {

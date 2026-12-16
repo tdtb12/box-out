@@ -12,6 +12,11 @@
   import EdgePreview, { type SliderKey } from "./EdgePreview.svelte";
   import SettingSlider, { type Measure } from "./SettingSlider.svelte";
   import { app } from "./state.svelte";
+  import { i18n } from "./i18n/locale.svelte";
+
+  const t = $derived(i18n.t.run);
+  const j = $derived(i18n.t.job);
+  const providerName = (p: Provider) => (p === "gemini" ? "Gemini" : "Claude");
 
   const s = $derived(app.lib!.settings);
   let provider = $state<Provider>((localStorage.getItem("box-out.provider") as Provider) || "gemini");
@@ -66,10 +71,10 @@
       const r = impact(snap, { ...s, [k]: v });
       const all = snap.total.toLocaleString();
       switch (k) {
-        case "similarity": return { n: r.groupedItems, text: `of ${all} in ${r.groups.toLocaleString()} look-alike group${r.groups === 1 ? "" : "s"}` };
-        case "blurThreshold": return { n: r.blurry, text: `of ${all} called blurry` };
-        case "darkThreshold": return { n: r.dark, text: `of ${all} called dark` };
-        case "minVideoSeconds": return { n: r.shortVideos, text: `of ${snap.videos.toLocaleString()} video${snap.videos === 1 ? "" : "s"} called accidental` };
+        case "similarity": return { n: r.groupedItems, text: t.measureGroups(all, r.groups) };
+        case "blurThreshold": return { n: r.blurry, text: t.measureBlurry(all) };
+        case "darkThreshold": return { n: r.dark, text: t.measureDark(all) };
+        case "minVideoSeconds": return { n: r.shortVideos, text: t.measureVideos(snap.videos) };
       }
     };
   }
@@ -81,33 +86,33 @@
 
 
   async function loadModels() {
-    if (!key.trim()) return app.toast("Paste your API key first.", "error");
+    if (!key.trim()) return app.toast(t.pasteKey, "error");
     try {
       models = await listModels(provider, key.trim());
       saveKey();
     } catch (e) {
-      app.toast(`Could not list models: ${(e as Error).message}`, "error");
+      app.toast(t.couldNotList((e as Error).message), "error");
     }
   }
 
   async function localRun(): Promise<boolean> {
     const src = app.source;
     if (!src) {
-      app.toast("Reconnect the library folder first (Library tab).", "error");
+      app.toast(t.reconnectFirst, "error");
       return false;
     }
     const deleted = app.lib!.deletedRoot;
     const excludeDir = src instanceof HandleSource && deleted ? await pathInside(src.root, deleted) : undefined;
-    const result = await app.runJob("Local run", (job) => scan(app.db!, src, app.lib!.settings, job, excludeDir));
+    const result = await app.runJob(j.localRun, (job) => scan(app.db!, src, app.lib!.settings, job, excludeDir));
     if (!result) return false;
     lastScan = result;
     snapshotRev++;
-    app.toast(`Scanned ${result.assets.toLocaleString()} items: ${result.analyzed} analysed, ${result.unchanged} unchanged, ${result.groups} look-alike groups.`);
+    app.toast(t.scanned(result));
     return true;
   }
 
   async function regroupOnly() {
-    await app.runJob("Regroup", (job) => regroup(app.db!, app.lib!.settings, job));
+    await app.runJob(j.regroup, (job) => regroup(app.db!, app.lib!.settings, job));
     snapshotRev++;
   }
 
@@ -127,16 +132,16 @@
   }
 
   async function fullRun() {
-    if (!key.trim()) return app.toast(`Paste your ${provider === "gemini" ? "Gemini" : "Anthropic"} API key first.`, "error");
+    if (!key.trim()) return app.toast(t.pasteProviderKey(provider === "gemini" ? "Gemini" : "Anthropic"), "error");
     saveKey();
     const r = await makeReviewer(provider, key.trim(), model);
     if (!(await localRun())) return;
     await refreshEstimate();
-    if (!estimate?.units) return app.toast("Everything already has an AI verdict for this model.");
+    if (!estimate?.units) return app.toast(t.nothingToJudge);
     if (!(await askConfirm())) return;
-    const stats = await app.runJob("Full run", (job) => suggest(app.db!, app.source!, app.lib!.settings, r, job));
+    const stats = await app.runJob(j.fullRun, (job) => suggest(app.db!, app.source!, app.lib!.settings, r, job));
     if (stats) {
-      app.toast(`AI judged ${stats.judged} items in ${stats.requests} requests${stats.failedUnits ? `; ${stats.failedUnits} failed (run again to retry)` : ""}.`, stats.failedUnits ? "error" : "info");
+      app.toast(t.judged(stats.judged, stats.requests, stats.failedUnits), stats.failedUnits ? "error" : "info");
       if (stats.judged) app.tab = "review";
     }
   }
@@ -145,99 +150,96 @@
 <div class="page">
   <div class="grid2">
     <section class="panel">
-      <h2>Local run</h2>
-      <p>Finds blurry, dark and accidental shots, screenshots, and same-day look-alikes using only this device. Free, offline, nothing leaves the browser.</p>
+      <h2>{t.localHeading}</h2>
+      <p>{t.localDesc}</p>
       <div class="row">
-        <button class="primary" disabled={!!app.job || !app.source} onclick={async () => { if (await localRun()) app.tab = "review"; }}>Run locally</button>
-        {#if !app.source}<span class="muted small">Reconnect the folder on the Library tab to scan.</span>{/if}
+        <button class="primary" disabled={!!app.job || !app.source} onclick={async () => { if (await localRun()) app.tab = "review"; }}>{t.runLocally}</button>
+        {#if !app.source}<span class="muted small">{t.reconnectToScan}</span>{/if}
       </div>
       {#if lastScan}
-        <p class="small muted" style="margin-top:0.7rem">
-          Last scan: {lastScan.files.toLocaleString()} files → {lastScan.assets.toLocaleString()} items, {lastScan.analyzed} analysed ({lastScan.errors} could not be decoded),
-          {lastScan.missing} missing since last time, {lastScan.groups} look-alike groups.
-        </p>
+        <p class="small muted" style="margin-top:0.7rem">{t.lastScan(lastScan)}</p>
       {/if}
     </section>
 
     <section class="panel">
-      <h2>Full run</h2>
-      <p>The local run, then an AI reviewer looks at each photo. Bring your own key: the browser calls the provider directly; images go only there, at 512 px.</p>
+      <h2>{t.fullHeading}</h2>
+      <p>{t.fullDesc}</p>
       <div class="fields">
-        <label>Provider
+        <label>{t.provider}
           <select bind:value={provider}>
             <option value="gemini">Google Gemini</option>
             <option value="claude">Anthropic Claude</option>
           </select>
         </label>
-        <label>Model
+        <label>{t.model}
           <input list="models" bind:value={model} onchange={saveKey} style="width:13rem" />
           <datalist id="models">{#each models as m (m)}<option value={m}></option>{/each}</datalist>
         </label>
-        <label>API key <input type="password" autocomplete="off" spellcheck="false" bind:value={key} placeholder={provider === "gemini" ? "AIza…" : "sk-ant-…"} style="width:13rem" /></label>
-        <label><input type="checkbox" bind:checked={remember} onchange={saveKey} /> Remember on this device</label>
+        <label>{t.apiKey} <input type="password" autocomplete="off" spellcheck="false" bind:value={key} placeholder={provider === "gemini" ? "AIza…" : "sk-ant-…"} style="width:13rem" /></label>
+        <label><input type="checkbox" bind:checked={remember} onchange={saveKey} /> {t.remember}</label>
       </div>
       <p class="small muted" style="margin-top:0.5rem">
-        {#if provider === "gemini"}Get a key at <a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer">aistudio.google.com/apikey</a>.
-        {:else}Get a key at <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noreferrer">platform.claude.com</a>.{/if}
-        The key stays in this tab {remember ? "and in this browser's local storage" : "only until you close it"}; it is sent only to the provider.
+        {#if provider === "gemini"}{t.getKeyAt} <a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer">aistudio.google.com/apikey</a>.
+        {:else}{t.getKeyAt} <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noreferrer">platform.claude.com</a>.{/if}
+        {t.keyStays(remember)}
       </p>
       <div class="row">
-        <button class="small" onclick={loadModels}>Load models</button>
-        <button class="small" disabled={!!app.job} onclick={refreshEstimate}>Estimate cost</button>
+        <button class="small" onclick={loadModels}>{t.loadModels}</button>
+        <button class="small" disabled={!!app.job} onclick={refreshEstimate}>{t.estimateCost}</button>
         {#if estimate}
-          <span class="small">{estimate.units.toLocaleString()} items to judge · {estimate.requests} requests · ≈ {estimate.usd < 0.01 ? "under US$0.01" : `US$${estimate.usd.toFixed(2)}`}</span>
+          <span class="small">{t.estimateLine(estimate.units, estimate.requests, estimate.usd)}</span>
         {/if}
       </div>
       <div class="row" style="margin-top:0.8rem">
-        <button class="primary" disabled={!!app.job || !app.source} onclick={fullRun}>Run with AI</button>
+        <button class="primary" disabled={!!app.job || !app.source} onclick={fullRun}>{t.runWithAi}</button>
       </div>
     </section>
   </div>
 
   <section class="panel">
-    <h3>Settings for {app.lib!.name}</h3>
+    <h3>{t.settingsFor(app.lib!.name)}</h3>
     <div class="fields sliders">
-      <SettingSlider label="Look-alike distance" title="Max differing bits (of 64) for two same-day shots to count as look-alikes. Higher groups more."
+      <SettingSlider label={t.similarity} title={t.similarityTitle}
         value={s.similarity} min={0} max={MAX_SIMILARITY} inputMax={MAX_SIMILARITY} step={1}
         measure={measureOf("similarity")} onCommit={(v) => setNum("similarity", v)} onPreview={previewOf("similarity")} />
-      <SettingSlider label="Blur threshold" title="Below this sharpness a shot is called blurry. Higher flags more."
+      <SettingSlider label={t.blur} title={t.blurTitle}
         value={s.blurThreshold} min={0} max={300} step={5}
         measure={measureOf("blurThreshold")} onCommit={(v) => setNum("blurThreshold", v)} onPreview={previewOf("blurThreshold")} />
-      <SettingSlider label="Dark threshold" title="Mean brightness (0-255) below which a shot is called dark. Higher flags more."
+      <SettingSlider label={t.dark} title={t.darkTitle}
         value={s.darkThreshold} min={0} max={100} inputMax={255} step={1}
         measure={measureOf("darkThreshold")} onCommit={(v) => setNum("darkThreshold", v)} onPreview={previewOf("darkThreshold")} />
-      <SettingSlider label="Shortest video (s)" title="Clips shorter than this are called accidental. Higher flags more."
+      <SettingSlider label={t.minVideo} title={t.minVideoTitle}
         value={s.minVideoSeconds} min={0} max={10} step={0.5} format={(v) => `${v}s`}
         measure={measureOf("minVideoSeconds")} onCommit={(v) => setNum("minVideoSeconds", v)} onPreview={previewOf("minVideoSeconds")} />
     </div>
     <EdgePreview db={app.db} {snapshot} settings={s} {active} />
     <div class="fields">
-      <label>Time zone for days
+      <label>{t.timeZone}
         <select value={s.tz} onchange={(e) => app.saveSettings({ tz: e.currentTarget.value })}>
-          <option value="">This device ({Intl.DateTimeFormat().resolvedOptions().timeZone})</option>
+          <option value="">{t.thisDevice(Intl.DateTimeFormat().resolvedOptions().timeZone)}</option>
           {#each zones as z (z)}<option value={z}>{z}</option>{/each}
         </select>
       </label>
-      <label>AI writes reasons in <input value={s.language} onchange={(e) => app.saveSettings({ language: e.currentTarget.value || "English" })} style="width:9rem" /></label>
-      <label>AI looks at
+      <label>{t.aiLanguage} <input value={s.language} onchange={(e) => app.saveSettings({ language: e.currentTarget.value || i18n.t.aiLanguage })} style="width:9rem" /></label>
+      <label>{t.aiLooksAt}
         <select value={s.scope} onchange={(e) => app.saveSettings({ scope: e.currentTarget.value as Settings["scope"] })}>
-          <option value="all">every item</option>
-          <option value="flagged">only locally flagged items and groups</option>
+          <option value="all">{t.scopeAll}</option>
+          <option value="flagged">{t.scopeFlagged}</option>
         </select>
       </label>
     </div>
-    <p class="small muted" style="margin-top:0.6rem">Changed a threshold or the time zone? <button class="link" disabled={!!app.job} onclick={regroupOnly}>Re-apply settings</button> without rescanning.</p>
+    <p class="small muted" style="margin-top:0.6rem">{t.changed} <button class="link" disabled={!!app.job} onclick={regroupOnly}>{t.reapply}</button>{t.withoutRescan}</p>
   </section>
 </div>
 
 <dialog bind:this={confirmDialog} onclose={() => confirmResolve?.(false)}>
-  <h3>Send images to {provider === "gemini" ? "Gemini" : "Claude"}?</h3>
+  <h3>{t.sendHeading(providerName(provider))}</h3>
   {#if estimate}
-    <p>{estimate.units.toLocaleString()} items ({estimate.images.toLocaleString()} images) in {estimate.requests} requests to <code>{model}</code>.</p>
-    <p>Estimated cost: <strong>{estimate.usd < 0.01 ? "under US$0.01" : `about US$${estimate.usd.toFixed(2)}`}</strong> at list prices. You can stop at any time; verdicts already received are kept.</p>
+    <p>{t.sendSummary(estimate.units, estimate.images, estimate.requests)} <code>{model}</code>{t.sendEnd}</p>
+    <p>{t.estimatedCost} <strong>{t.costAbout(estimate.usd)}</strong> {t.costTail}</p>
   {/if}
   <div class="row" style="justify-content:flex-end">
-    <button onclick={() => closeConfirm(false)}>Cancel</button>
-    <button class="primary" onclick={() => closeConfirm(true)}>Send</button>
+    <button onclick={() => closeConfirm(false)}>{i18n.t.common.cancel}</button>
+    <button class="primary" onclick={() => closeConfirm(true)}>{t.send}</button>
   </div>
 </dialog>

@@ -1,13 +1,14 @@
 /** App-wide state and the single job runner. One job at a time: scan, suggest, apply and
  * restore all touch the same IndexedDB stores and library files. */
-import type { Action, Category, Kind, Settings, Source } from "../core/types";
+import type { Action, Category, Kind, ReasonCode, Settings, Source } from "../core/types";
 import { finalAction } from "../core/effective";
 import { HandleSource, InputSource, type LibrarySource, ensurePermission, opfsLibraryRoot } from "../platform/files";
 import { withWakeLock } from "../platform/wakelock";
 import {
   type LibraryDB, type LibraryRecord, decisions, groupSigs, listLibraries, newLibrary, openLibraryDb, saveLibrary, shownVerdicts,
 } from "../store/db";
-import type { JobContext } from "../jobs/job";
+import type { JobContext, Phase } from "../jobs/job";
+import { AUTO_AI_LANGUAGES, type Locale, i18n } from "./i18n/locale.svelte";
 
 export type Tab = "library" | "run" | "review" | "history";
 /** The Info page, or the four steps. Info is not a step: it sits over whichever tab is open. */
@@ -25,7 +26,7 @@ function infoSeen(): boolean {
 
 export interface JobState {
   label: string;
-  phase: string;
+  phase: Phase;
   done: number;
   total: number;
   current: string;
@@ -44,7 +45,7 @@ export interface ReviewItem {
   companions: number;
   error: string | null;
   groupSig: string;
-  shown: { action: Action; category: Category; reason: string; source: Source; model: string } | null;
+  shown: { action: Action; category: Category; reason: string; code?: ReasonCode; source: Source; model: string } | null;
   decision: Action | null;
   final: Action;
 }
@@ -109,6 +110,7 @@ class AppState {
     this.lib = lib;
     this.db = await openLibraryDb(lib.id);
     this.source = source;
+    await this.syncAiLanguage();
     await this.refreshLibraries();
     await this.loadReview();
     void navigator.storage?.persist?.();
@@ -122,7 +124,7 @@ class AppState {
     }
     if (lib.sourceKind === "fsa" && lib.root) {
       if (!(await ensurePermission(lib.root, "readwrite", true))) {
-        this.toast("Access to the folder was not granted.", "error");
+        this.toast(i18n.t.library.accessDenied, "error");
         return false;
       }
       await this.open(lib, new HandleSource("fsa", lib.root));
@@ -146,7 +148,19 @@ class AppState {
 
   async openOpfs(): Promise<void> {
     const existing = this.libraries.find((l) => l.sourceKind === "opfs");
-    await this.open(existing ?? newLibrary("OPFS test library", "opfs"), new HandleSource("opfs", await opfsLibraryRoot()));
+    await this.open(existing ?? newLibrary(i18n.t.library.opfsName, "opfs"), new HandleSource("opfs", await opfsLibraryRoot()));
+  }
+
+  /** Switches the UI language; the AI reason language follows unless the person typed their own. */
+  async setLocale(l: Locale): Promise<void> {
+    i18n.set(l);
+    await this.syncAiLanguage();
+  }
+
+  private async syncAiLanguage(): Promise<void> {
+    const s = this.lib?.settings;
+    const want = i18n.t.aiLanguage;
+    if (s && s.language !== want && AUTO_AI_LANGUAGES.includes(s.language)) await this.saveSettings({ language: want });
   }
 
   async saveSettings(patch: Partial<Settings>): Promise<void> {
@@ -182,7 +196,7 @@ class AppState {
         companions: a.companions.length,
         error: a.error,
         groupSig: sigs.get(a.relPath) ?? "",
-        shown: s ? { action: s.action, category: s.category, reason: s.reason, source: s.source, model: s.model } : null,
+        shown: s ? { action: s.action, category: s.category, reason: s.reason, code: s.code, source: s.source, model: s.model } : null,
         decision: d,
         final: finalAction(d ?? undefined, s).action,
       });
@@ -204,11 +218,11 @@ class AppState {
 
   async runJob<T>(label: string, work: (job: JobContext) => Promise<T>): Promise<T | undefined> {
     if (this.job) {
-      this.toast("Another job is running; wait for it or stop it first.", "error");
+      this.toast(i18n.t.job.busy, "error");
       return undefined;
     }
     const controller = new AbortController();
-    this.job = { label, phase: "Starting", done: 0, total: 0, current: "", heapBytes: 0, startedAt: Date.now(), controller };
+    this.job = { label, phase: "starting", done: 0, total: 0, current: "", heapBytes: 0, startedAt: Date.now(), controller };
     let last = 0;
     const ctx: JobContext = {
       signal: controller.signal,
@@ -223,8 +237,8 @@ class AppState {
     try {
       return await withWakeLock(() => work(ctx));
     } catch (e) {
-      if (controller.signal.aborted) this.toast(`${label} stopped. Finished work is kept; run it again to continue.`);
-      else this.toast(`${label} failed: ${e instanceof Error ? e.message : String(e)}`, "error");
+      if (controller.signal.aborted) this.toast(i18n.t.job.stopped(label));
+      else this.toast(i18n.t.job.failed(label, e instanceof Error ? e.message : String(e)), "error");
       return undefined;
     } finally {
       this.job = null;

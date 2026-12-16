@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { CATEGORIES, type Verdict } from "./types";
+import { CATEGORIES, type ReasonCode, type Verdict } from "./types";
 
 export const MAX_REASON_WORDS = 20;
 
@@ -17,8 +17,10 @@ export function limitWords(text: string, limit = MAX_REASON_WORDS): [string, boo
   return [t.slice(0, last.index! + last[0].length).replace(/[ ,;:]+$/, "") + "…", true];
 }
 
-export function verdict(action: Verdict["action"], category: Verdict["category"], reason: string): Verdict {
-  return { action, category, reason: limitWords(reason)[0] || "No reason given." };
+export function verdict(action: Verdict["action"], category: Verdict["category"], reason: string, code?: ReasonCode): Verdict {
+  const v: Verdict = { action, category, reason: limitWords(reason)[0] || "No reason given." };
+  if (code) v.code = code;
+  return v;
 }
 
 /** What an LLM returns for one request: one item per image, by index. */

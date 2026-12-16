@@ -5,6 +5,9 @@
   import type { BatchRecord } from "../store/db";
   import { app, formatBytes } from "./state.svelte";
   import { download } from "./download";
+  import { i18n } from "./i18n/locale.svelte";
+
+  const t = $derived(i18n.t.history);
 
   let batches = $state<BatchRecord[]>([]);
 
@@ -23,27 +26,27 @@
 
   async function undo(b: BatchRecord) {
     const src = app.source;
-    if (!(src instanceof HandleSource)) return app.toast("Reconnect the library folder first.", "error");
+    if (!(src instanceof HandleSource)) return app.toast(t.reconnectFirst, "error");
     const deleted = await deletedRoot(src, app.lib!.deletedRoot);
-    const r = await app.runJob("Restore", (job) => restore(app.db!, src, deleted, b.id, job));
-    if (r) app.toast(`Restored ${r.restored} files${r.conflicts.length ? `; ${r.conflicts.length} could not be restored` : ""}.`, r.conflicts.length ? "error" : "info");
+    const r = await app.runJob(i18n.t.job.restore, (job) => restore(app.db!, src, deleted, b.id, job));
+    if (r) app.toast(t.restoredToast(r.restored, r.conflicts.length), r.conflicts.length ? "error" : "info");
   }
 
-  const LABELS: [string, string][] = [
-    [MANIFEST_CSV, "CSV"],
-    [MANIFEST_JSON, "JSON"],
-    [DELETE_LIST, "delete list"],
-    [PHOTOS_URLS, "Google Photos links"],
-    [MOVE_SH, "move script (macOS/Linux)"],
-    [MOVE_PS1, "move script (Windows)"],
-  ];
+  const labels = $derived<[string, string][]>([
+    [MANIFEST_CSV, t.csv],
+    [MANIFEST_JSON, t.json],
+    [DELETE_LIST, t.deleteList],
+    [PHOTOS_URLS, t.photosLinks],
+    [MOVE_SH, t.moveSh],
+    [MOVE_PS1, t.movePs1],
+  ]);
 </script>
 
 <div class="page">
   <section class="panel">
-    <h2>History</h2>
+    <h2>{t.heading}</h2>
     {#if !batches.length}
-      <p class="muted">Nothing applied yet.</p>
+      <p class="muted">{t.empty}</p>
     {:else}
       <ul class="plain">
         {#each batches as b (b.id)}
@@ -51,16 +54,16 @@
             <div class="row" style="justify-content:space-between">
               <span>
                 <strong>{b.id}</strong>
-                <span class="pill {b.restoredAt ? '' : 'delete'}">{b.mode === "exported" ? "exported" : b.restoredAt ? "restored" : "moved"}</span>
-                <span class="muted small">{b.assetCount} items · {b.fileCount} files · {formatBytes(b.bytes)}</span>
+                <span class="pill {b.restoredAt ? '' : 'delete'}">{b.mode === "exported" ? t.exported : b.restoredAt ? t.restored : t.moved}</span>
+                <span class="muted small">{t.counts(b.assetCount, b.fileCount, formatBytes(b.bytes))}</span>
               </span>
               {#if b.mode === "moved" && !b.restoredAt}
-                <button disabled={!!app.job || !(app.source instanceof HandleSource)} onclick={() => undo(b)}>Restore</button>
+                <button disabled={!!app.job || !(app.source instanceof HandleSource)} onclick={() => undo(b)}>{t.restore}</button>
               {/if}
             </div>
             <div class="row small" style="margin-top:0.4rem">
-              Download:
-              {#each LABELS as [name, label] (name)}
+              {t.download}
+              {#each labels as [name, label] (name)}
                 {#if b.mode === "exported" || (name !== MOVE_SH && name !== MOVE_PS1)}
                   <button class="link" onclick={() => save(b, name)}>{label}</button>
                 {/if}
@@ -73,12 +76,12 @@
   </section>
 
   <section class="panel small">
-    <h3>Syncing the deletions</h3>
-    <p>Apply only changes your local copy. To remove the same items from where they came from:</p>
+    <h3>{t.syncHeading}</h3>
+    <p>{t.syncIntro}</p>
     <ul>
-      <li><strong>Google Photos</strong>: there is no API that deletes photos. Open the links in <em>Google Photos links</em> and delete them there, or search for the names in the CSV.</li>
-      <li><strong>rclone remotes</strong> (Drive, S3, NAS…): <code>rclone delete remote:path/to/library --files-from delete-list.txt</code>, after a <code>--dry-run</code>.</li>
-      <li><strong>Read-only browsers</strong>: run <em>move script</em> from inside the library folder to do what Apply would have done.</li>
+      <li><strong>Google Photos</strong>{t.syncPhotos1}<em>{t.photosLinks}</em>{t.syncPhotos2}</li>
+      <li><strong>{t.syncRclone}</strong>{t.syncRclone1}<code>rclone delete remote:path/to/library --files-from delete-list.txt</code>{t.syncRclone2}<code>--dry-run</code>{t.syncRclone3}</li>
+      <li><strong>{t.syncReadOnly}</strong>{t.syncReadOnly1}<em>{t.moveScript}</em>{t.syncReadOnly2}</li>
     </ul>
   </section>
 </div>
