@@ -23,6 +23,8 @@ In a **Full run**:
 
 ## Using it
 
+The **Info** page explains the steps below. It opens by itself on your first visit, and the **Info** button in the header brings it back at any time.
+
 1. **Library**: open a folder, such as an unzipped Google Takeout export or any photo folder.
 2. **Run**:
    - **Run locally** for the free run.

@@ -10,6 +10,18 @@ import {
 import type { JobContext } from "../jobs/job";
 
 export type Tab = "library" | "run" | "review" | "history";
+/** The Info page, or the four steps. Info is not a step: it sits over whichever tab is open. */
+export type View = "info" | "app";
+
+const INFO_SEEN_KEY = "box-out.info-seen";
+
+function infoSeen(): boolean {
+  try {
+    return localStorage.getItem(INFO_SEEN_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
 
 export interface JobState {
   label: string;
@@ -45,6 +57,9 @@ export interface Toast {
 
 class AppState {
   tab = $state<Tab>("library");
+  /** Info opens by itself once per device, until it is first closed. */
+  view = $state<View>(infoSeen() ? "app" : "info");
+  firstVisit = $state(!infoSeen());
   // Raw (not deep-proxied): records hold FileSystemDirectoryHandles, which must stay real
   // objects for IndexedDB, and review rows can number 100k, where per-field proxies cost memory.
   libraries = $state.raw<LibraryRecord[]>([]);
@@ -64,6 +79,21 @@ class AppState {
 
   async refreshLibraries(): Promise<void> {
     this.libraries = await listLibraries();
+  }
+
+  openInfo(): void {
+    this.view = "info";
+  }
+
+  /** Leaves Info for the open tab, and remembers that Info has been seen. */
+  closeInfo(): void {
+    try {
+      localStorage.setItem(INFO_SEEN_KEY, "1");
+    } catch {
+      // Storage refused: Info simply shows again on the next visit.
+    }
+    this.firstVisit = false;
+    this.view = "app";
   }
 
   toast(text: string, kind: Toast["kind"] = "info"): void {

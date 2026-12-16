@@ -18,6 +18,8 @@ static assets; designed to be wrapped by Tauri later.
 - `src/llm/` — provider-agnostic review loop (`review.ts`), Gemini and Claude adapters (lazy-loaded via `load.ts`).
 - `src/ui/` — Svelte components; `state.svelte.ts` holds app state and the one-job-at-a-time runner.
 
+Words for the domain (mark, suggestion, look-alike group, deleted folder …) are defined in `GLOSSARY.md`; UI copy uses them.
+
 ## Rules that must hold
 
 - **No backend, no third-party network.** The CSP in `public/_headers` allows `connect-src` only to self and the

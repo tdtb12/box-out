@@ -12,6 +12,11 @@ export default defineConfig({
     channel: "chrome",
     headless: true,
     viewport: { width: 1400, height: 900 },
+    // Info has been seen, so specs start on the Library; info.spec.ts clears this for itself.
+    storageState: {
+      cookies: [],
+      origins: [{ origin: "http://127.0.0.1:8799", localStorage: [{ name: "box-out.info-seen", value: "1" }] }],
+    },
   },
   webServer: [
     {

@@ -17,6 +17,7 @@ test("scanning 5,000 photos keeps memory bounded", async () => {
   const profile = mkdtempSync(join(tmpdir(), "box-out-memory-"));
   const context = await chromium.launchPersistentContext(profile, { channel: "chrome", headless: true });
   test.info().attach("profile", { body: profile });
+  await context.addInitScript(() => localStorage.setItem("box-out.info-seen", "1"));
   try {
     await runMemoryCheck(await context.newPage());
   } finally {
