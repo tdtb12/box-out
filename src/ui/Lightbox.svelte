@@ -4,10 +4,13 @@
   import { nameOf } from "../core/types";
   import { formatTaken } from "../core/metadata";
   import { app, formatBytes, type ReviewItem } from "./state.svelte";
+  import { i18n } from "./i18n/locale.svelte";
+  import { reasonText } from "./i18n/reason";
 
   /** `list` is live: a decision replaces its rows, and under a verdict filter may drop the open one. */
   let { list, index = $bindable(), onDecide, onClose }: { list: ReviewItem[]; index: number; onDecide: (item: ReviewItem, a: Action | null) => void; onClose: () => void } = $props();
 
+  const t = $derived(i18n.t);
   const item = $derived(list[Math.min(index, list.length - 1)]);
   // Keyed on the path, not the row: a decision replaces the row object, and that must not reload the original.
   const relPath = $derived(item.relPath);
@@ -84,16 +87,16 @@
       <div class="grow">
         <h3 title={item.relPath}>{nameOf(item.relPath)}</h3>
         <p class="mono" title={item.relPath}>{item.relPath}</p>
-        <p class="mono">{formatTaken(item.takenAt, app.lib?.settings.tz)} ({item.takenSource}) · {formatBytes(item.size)}{item.companions ? ` · +${item.companions} companion file(s)` : ""}{fallback ? " · showing thumbnail" : ""}</p>
+        <p class="mono">{formatTaken(item.takenAt, app.lib?.settings.tz)} ({item.takenSource}) · {formatBytes(item.size)}{item.companions ? t.lightbox.companions(item.companions) : ""}{fallback ? t.lightbox.showingThumb : ""}</p>
       </div>
       <span class="mono muted">{(index + 1).toLocaleString()} / {list.length.toLocaleString()}</span>
-      <button class="round" aria-label="Previous" title="Previous (←)" disabled={index === 0} onclick={() => (index = Math.max(0, index - 1))}>
+      <button class="round" aria-label={t.lightbox.previous} title={t.lightbox.previousTitle} disabled={index === 0} onclick={() => (index = Math.max(0, index - 1))}>
         <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12.5 4.5 7 10l5.5 5.5" /></svg>
       </button>
-      <button class="round" aria-label="Next" title="Next (→)" disabled={index >= list.length - 1} onclick={() => (index = Math.min(list.length - 1, index + 1))}>
+      <button class="round" aria-label={t.lightbox.next} title={t.lightbox.nextTitle} disabled={index >= list.length - 1} onclick={() => (index = Math.min(list.length - 1, index + 1))}>
         <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7.5 4.5 13 10l-5.5 5.5" /></svg>
       </button>
-      <button class="round" aria-label="Close" title="Close (Esc)" onclick={onClose}>
+      <button class="round" aria-label={t.lightbox.close} title={t.lightbox.closeTitle} onclick={onClose}>
         <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5 5 15" /></svg>
       </button>
     </header>
@@ -108,11 +111,11 @@
       {/if}
     </div>
     <footer class="lbfoot">
-      <span class="pill {item.final}">{item.final.toUpperCase()}{item.decision ? " · you" : ""}</span>
-      <span class="flag">{item.shown ? `${item.shown.category}: ${item.shown.reason}` : (item.error ?? "No verdict yet")}</span>
-      <button class="k" aria-pressed={item.decision === "keep"} onclick={() => onDecide(item, "keep")}>Keep <kbd>k</kbd></button>
-      <button class="danger" onclick={() => onDecide(item, "delete")}>Delete <kbd>d</kbd></button>
-      {#if item.decision}<button onclick={() => onDecide(item, null)}>Undo mark <kbd>u</kbd></button>{/if}
+      <span class="pill {item.final}">{item.final === "delete" ? t.common.deleteUpper : t.common.keepUpper}{item.decision ? ` · ${t.common.you}` : ""}</span>
+      <span class="flag">{item.shown ? `${t.category[item.shown.category]}: ${reasonText(t, item.shown)}` : (item.error ?? t.lightbox.noVerdict)}</span>
+      <button class="k" aria-pressed={item.decision === "keep"} onclick={() => onDecide(item, "keep")}>{t.common.keep} <kbd>k</kbd></button>
+      <button class="danger" onclick={() => onDecide(item, "delete")}>{t.common.delete} <kbd>d</kbd></button>
+      {#if item.decision}<button onclick={() => onDecide(item, null)}>{t.common.undoMark} <kbd>u</kbd></button>{/if}
     </footer>
   </div>
 </div>

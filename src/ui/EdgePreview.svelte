@@ -10,6 +10,7 @@
   import { type EdgeRow, type EdgeRows, type ScoreIndex, edgeRows } from "../jobs/impact";
   import type { LibraryDB } from "../store/db";
   import { thumb } from "./thumb";
+  import { i18n } from "./i18n/locale.svelte";
 
   let {
     db,
@@ -25,11 +26,13 @@
   } = $props();
 
   type ThresholdKey = Exclude<SliderKey, "similarity">;
-  const META: Record<ThresholdKey, { label: string; index: ScoreIndex; score: string; flag: string; fmt: (v: number) => string; values: (s: ImpactSnapshot) => Float64Array }> = {
-    blurThreshold: { label: "Blur threshold", index: "sharpness", score: "sharpness", flag: "blurry", fmt: (v) => v.toFixed(0), values: (s) => s.sharpness },
-    darkThreshold: { label: "Dark threshold", index: "brightness", score: "brightness", flag: "dark", fmt: (v) => v.toFixed(0), values: (s) => s.brightness },
-    minVideoSeconds: { label: "Shortest video", index: "duration", score: "length", flag: "accidental", fmt: (v) => `${v.toFixed(1)}s`, values: (s) => s.videoDurations },
-  };
+  const t = $derived(i18n.t.edge);
+  const cat = $derived(i18n.t.category);
+  const META = $derived<Record<ThresholdKey, { label: string; index: ScoreIndex; score: string; flag: string; fmt: (v: number) => string; values: (s: ImpactSnapshot) => Float64Array }>>({
+    blurThreshold: { label: t.blur, index: "sharpness", score: t.scoreSharpness, flag: cat.blurry, fmt: (v) => v.toFixed(0), values: (s) => s.sharpness },
+    darkThreshold: { label: t.dark, index: "brightness", score: t.scoreBrightness, flag: cat.dark, fmt: (v) => v.toFixed(0), values: (s) => s.brightness },
+    minVideoSeconds: { label: t.minVideo, index: "duration", score: t.scoreLength, flag: cat.accidental, fmt: (v) => `${v.toFixed(1)}s`, values: (s) => s.videoDurations },
+  });
 
   // Rows are tagged with the query they answer, so a switch of slider never shows another slider's photos.
   let result = $state.raw<{ key: ThresholdKey; saved: number; draft: number; rows: EdgeRows } | null>(null);
@@ -74,7 +77,7 @@
     }
     return out;
   });
-  const PAIR_HEADING = { join: "Become look-alikes", split: "Stop being look-alikes", in: "Look-alikes now, the loosest", out: "Just missed" } as const;
+  const PAIR_HEADING = $derived({ join: t.pairJoin, split: t.pairSplit, in: t.pairIn, out: t.pairOut });
   const fmtDistance = (d: number) => (Number.isInteger(d) ? String(d) : d.toFixed(1));
 </script>
 
@@ -84,8 +87,8 @@
     <div class="edge-thumb"><img use:thumb={r.relPath} alt={nameOf(r.relPath)} /></div>
     <figcaption>
       <span class="mono">{meta!.fmt(r.value)}</span>
-      <span class="pill {flagged ? 'delete' : 'keep'}">{flagged ? meta!.flag : "kept"}</span>
-      {#if changed}<span class="edge-change">{raising ? `newly ${meta!.flag}` : `no longer ${meta!.flag}`}</span>{/if}
+      <span class="pill {flagged ? 'delete' : 'keep'}">{flagged ? meta!.flag : t.kept}</span>
+      {#if changed}<span class="edge-change">{raising ? t.newly(meta!.flag) : t.noLonger(meta!.flag)}</span>{/if}
     </figcaption>
   </figure>
 {/snippet}
@@ -94,15 +97,15 @@
   <div class="edge-cut" class:ghost aria-hidden="true"><span>{label} {meta!.fmt(value)}</span></div>
 {/snippet}
 
-<section class="edge-preview" aria-label="Photos at the cut-off" data-testid="edge-preview">
+<section class="edge-preview" aria-label={t.label} data-testid="edge-preview">
   {#if !active}
-    <p class="small muted">Move a slider to see the photos from this library at its cut-off.</p>
+    <p class="small muted">{t.moveSlider}</p>
   {:else if !snapshot?.total}
-    <p class="small muted">Run a local scan to see your photos here.</p>
+    <p class="small muted">{t.runFirst}</p>
   {:else if pairs}
-    <p class="small muted edge-legend">Look-alike distance {active.draft}: pairs of same-day shots and how many of 64 bits their fingerprints differ by.</p>
+    <p class="small muted edge-legend">{t.pairLegend(active.draft)}</p>
     {#if !pairs.length}
-      <p class="small muted">No look-alike pairs near this distance.</p>
+      <p class="small muted">{t.noPairs}</p>
     {:else}
       <div class="edge-pairs">
         {#each pairSections as sec (sec.change)}
@@ -115,7 +118,7 @@
                     <div class="edge-thumb"><img use:thumb={p.pair.a} alt={nameOf(p.pair.a)} title={nameOf(p.pair.a)} /></div>
                     <div class="edge-thumb"><img use:thumb={p.pair.b} alt={nameOf(p.pair.b)} title={nameOf(p.pair.b)} /></div>
                   </div>
-                  <figcaption><span class="mono">distance {fmtDistance(p.pair.distance)}</span></figcaption>
+                  <figcaption><span class="mono">{t.distance(fmtDistance(p.pair.distance))}</span></figcaption>
                 </figure>
               {/each}
             </div>
@@ -126,22 +129,22 @@
   {:else if threshold && meta}
     {@const r = threshold.rows}
     <p class="small muted edge-legend">
-      {meta.label}: items with a {meta.score} under the cut-off are called {meta.flag}.
-      {#if changedTotal}<strong>{changedTotal.toLocaleString()}</strong> {raising ? `become ${meta.flag}` : `stop being ${meta.flag}`} between {meta.fmt(threshold.saved)} and {meta.fmt(threshold.draft)}.
-      {:else if threshold.saved !== threshold.draft}Nothing in this library scores between {meta.fmt(Math.min(threshold.saved, threshold.draft))} and {meta.fmt(Math.max(threshold.saved, threshold.draft))}, so no verdict changes.{/if}
+      {t.legend(meta.label, meta.score, meta.flag)}
+      {#if changedTotal}<strong>{changedTotal.toLocaleString()}</strong> {raising ? t.become(meta.flag) : t.stopBeing(meta.flag)} {t.between(meta.fmt(threshold.saved), meta.fmt(threshold.draft))}
+      {:else if threshold.saved !== threshold.draft}{t.nothingBetween(meta.fmt(Math.min(threshold.saved, threshold.draft)), meta.fmt(Math.max(threshold.saved, threshold.draft)))}{/if}
     </p>
     {#if !r.below.length && !r.changed.length && !r.above.length}
-      <p class="small muted">Nothing in this library has a {meta.score} score.</p>
+      <p class="small muted">{t.noScore(meta.score)}</p>
     {:else}
       <div class="edge-strip">
         {#each r.below as row (row.relPath)}{@render tile(row, false)}{/each}
         {#if threshold.saved === threshold.draft}
-          {@render cut("cut", threshold.draft, false)}
+          {@render cut(t.cut, threshold.draft, false)}
         {:else}
-          {@render cut(raising ? "saved" : "new", Math.min(threshold.saved, threshold.draft), raising)}
+          {@render cut(raising ? t.saved : t.new, Math.min(threshold.saved, threshold.draft), raising)}
           {#each r.changed as row (row.relPath)}{@render tile(row, true)}{/each}
-          {#if changedTotal > r.changed.length}<div class="edge-more small mono">+{(changedTotal - r.changed.length).toLocaleString()} more</div>{/if}
-          {@render cut(raising ? "new" : "saved", Math.max(threshold.saved, threshold.draft), !raising)}
+          {#if changedTotal > r.changed.length}<div class="edge-more small mono">{t.more((changedTotal - r.changed.length).toLocaleString())}</div>{/if}
+          {@render cut(raising ? t.new : t.saved, Math.max(threshold.saved, threshold.draft), !raising)}
         {/if}
         {#each r.above as row (row.relPath)}{@render tile(row, false)}{/each}
       </div>

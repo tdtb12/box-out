@@ -81,7 +81,7 @@ export async function apply(db: LibraryDB, libraryName: string, source: HandleSo
   for (let i = 0; i < chosen.length; i++) {
     if (job.signal.aborted) break;
     const c = chosen[i];
-    job.progress("Moving to the deleted folder", i, chosen.length, c.asset.relPath);
+    job.progress("moving", i, chosen.length, c.asset.relPath);
     try {
       const files = await moveAsset(db, source, deleted, batchId, c.asset);
       batch.entries.push(manifestEntry(c.asset, c.shown, c.decidedBy, files));
@@ -89,7 +89,7 @@ export async function apply(db: LibraryDB, libraryName: string, source: HandleSo
       skipped.push({ relPath: c.asset.relPath, reason: e instanceof Error ? e.message : String(e) });
     }
   }
-  job.progress("Writing manifests", chosen.length, chosen.length);
+  job.progress("manifests", chosen.length, chosen.length);
   batch.assetCount = batch.entries.length;
   batch.fileCount = batch.entries.reduce((n, e) => n + e.files.length, 0);
   batch.bytes = batch.entries.reduce((n, e) => n + e.size_bytes, 0);
@@ -188,7 +188,7 @@ export async function restore(db: LibraryDB, source: HandleSource, deleted: File
   for (let i = 0; i < moves.length; i++) {
     if (job.signal.aborted) break;
     const m = moves[i];
-    job.progress("Restoring", i, moves.length, m.file);
+    job.progress("restoring", i, moves.length, m.file);
     if (await exists(source.root, m.file)) {
       conflicts.push({ relPath: m.file, reason: "a file already exists at the original path" });
       continue;

@@ -1,11 +1,11 @@
 <script lang="ts">
   import { app } from "./state.svelte";
-  import { type InfoCopy, infoCopy } from "./info-copy";
+  import { i18n } from "./i18n/locale.svelte";
 
   /** Name of the tab Info returns to, or null on the first visit (the button reads "Start"). */
   let { returnTo }: { returnTo: string | null } = $props();
 
-  const t: InfoCopy = infoCopy.en;
+  const t = $derived(i18n.t.info);
 
   // 24px stroke icons, drawn inline: the CSP allows no icon font.
   const stepIcons = [
@@ -37,7 +37,7 @@
         <div class="hero-text">
           <span class="eyebrow">{t.heroEyebrow}</span>
           <h1 id="info-title">{t.heroTitle}</h1>
-          <p>{t.heroDesc}</p>
+          {#each t.heroDesc as para, i (i)}<p>{para}</p>{/each}
         </div>
         <div class="hero-actions">
           <button class="primary cta" onclick={() => app.closeInfo()}>
@@ -105,10 +105,6 @@
       </section>
     </div>
 
-    <section class="strip panel-pad" aria-labelledby="info-why">
-      <h2 id="info-why">{t.whyHeading}</h2>
-      <p class="why">{t.whyBody}</p>
-    </section>
   </div>
 </div>
 
@@ -136,6 +132,7 @@
   .eyebrow { font: 500 12px/16px var(--font-mono); letter-spacing: 0.2em; text-transform: uppercase; color: var(--accent); }
   h1 { font: 800 clamp(28px, 4vw, 38px)/1.1 var(--font-display); letter-spacing: -0.5px; margin: 8px 0 12px; text-wrap: balance; }
   .hero-text p { color: var(--on-surface-variant); font-size: 15px; line-height: 24px; margin: 0; text-wrap: pretty; }
+  .hero-text p + p { margin-top: 8px; }
   .hero-actions { display: grid; gap: 12px; flex: 0 1 auto; min-width: 0; }
   .cta { min-height: 44px; padding: 0 22px; }
   .cta svg { fill: currentColor; stroke: none; }
@@ -171,5 +168,4 @@
   .privacy h3 { font: 600 12px/16px var(--font-mono); text-transform: uppercase; letter-spacing: 0.4px; margin: 0; }
   .privacy p { margin-top: 4px; }
 
-  .why { margin: 8px 0 0; max-width: 46rem; font-size: 15px; line-height: 24px; color: var(--on-surface-variant); }
 </style>

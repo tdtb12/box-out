@@ -150,6 +150,8 @@ header.top .brand {
 }
 header.top .tagline { font: 500 11px/1 var(--font-mono); letter-spacing: 0.2em; text-transform: uppercase; color: var(--primary-container); }
 header.top .top-end { margin-left: auto; display: flex; align-items: center; gap: 16px; min-width: 0; }
+header.top .lang { padding: 2px; }
+header.top .lang button { min-height: 26px; padding: 0 8px; font-size: 12px; }
 header.top .info-btn { min-height: 32px; padding: 0 12px; border-radius: var(--r-md); background: var(--surface-low); font-weight: 500; }
 header.top .info-btn[aria-current="page"], header.top .info-btn[aria-current="page"]:hover {
   background: var(--primary-container); color: var(--on-primary-container); border-color: transparent; font-weight: 600;

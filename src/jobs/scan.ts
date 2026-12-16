@@ -30,8 +30,8 @@ export interface ScanResult {
 type Light = { size: number; lastModified: number; state: AssetRecord["state"]; companions: string };
 
 export async function scan(db: LibraryDB, source: LibrarySource, settings: Settings, job: JobContext, excludeDir?: string): Promise<ScanResult> {
-  job.progress("Listing files", 0, 0);
-  const entries = await source.walk(job.signal, (n) => job.progress("Listing files", n, 0), excludeDir);
+  job.progress("listing", 0, 0);
+  const entries = await source.walk(job.signal, (n) => job.progress("listing", n, 0), excludeDir);
   const discovered = discover(entries);
 
   // Only the resume key per asset is held, not whole records.
@@ -86,7 +86,7 @@ export async function scan(db: LibraryDB, source: LibrarySource, settings: Setti
     buffer.push({ record, thumb });
     result.analyzed++;
     if (record.error) result.errors++;
-    job.progress("Analysing", ++done, total, record.relPath, pool.lastHeapBytes);
+    job.progress("analysing", ++done, total, record.relPath, pool.lastHeapBytes);
     if (buffer.length >= FLUSH_EVERY) await flush();
   };
   const analyzeOne = async (a: DiscoveredAsset) => {
@@ -203,7 +203,7 @@ export async function regroup(db: LibraryDB, settings: Settings, job: JobContext
   let groupCount = 0;
   for (let i = 0; i < days.length; i++) {
     job.signal.throwIfAborted();
-    job.progress("Grouping look-alikes", i + 1, days.length);
+    job.progress("grouping", i + 1, days.length);
     const day = days[i];
     const rows = (await db.getAllFromIndex("assets", "day", day)).filter((a) => a.state === "active");
     const clusters = cluster(
@@ -243,7 +243,8 @@ export async function regroup(db: LibraryDB, settings: Settings, job: JobContext
 }
 
 function heuristicKey(v: Verdict, sig: string): string {
-  return `${v.action}|${v.category}|${v.reason}|${sig}`;
+  // The code is part of the key so rows written before reason codes existed are rewritten once.
+  return `${v.action}|${v.category}|${v.reason}|${sig}|${v.code ? JSON.stringify(v.code) : ""}`;
 }
 
 async function recomputeDays(db: LibraryDB, settings: Settings): Promise<void> {

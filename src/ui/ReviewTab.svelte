@@ -11,6 +11,11 @@
   import Inspector from "./Inspector.svelte";
   import Lightbox from "./Lightbox.svelte";
   import VirtualList from "./VirtualList.svelte";
+  import { i18n } from "./i18n/locale.svelte";
+  import { reasonText } from "./i18n/reason";
+
+  const t = $derived(i18n.t.review);
+  const c = $derived(i18n.t.common);
 
   type View = "groups" | "all";
   /** How "All photos & videos" lays out: one horizontal filmstrip, or a reel of rows. */
@@ -96,7 +101,9 @@
       (it) =>
         (finalFilter === "all" || it.final === finalFilter) &&
         (!category || it.shown?.category === category) &&
-        (!q || it.relPath.toLowerCase().includes(q) || (it.shown?.reason.toLowerCase().includes(q) ?? false)),
+        (!q ||
+          it.relPath.toLowerCase().includes(q) ||
+          (it.shown != null && (it.shown.reason.toLowerCase().includes(q) || reasonText(i18n.t, it.shown).toLowerCase().includes(q)))),
     );
   });
 
@@ -151,8 +158,8 @@
   }
 
   function formatDay(day: string): string {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return day || "Unknown date";
-    return new Date(`${day}T00:00:00Z`).toLocaleDateString(undefined, { timeZone: "UTC", weekday: "short", year: "numeric", month: "short", day: "numeric" });
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return day || t.unknownDate;
+    return new Date(`${day}T00:00:00Z`).toLocaleDateString(i18n.t.dateLocale, { timeZone: "UTC", weekday: "short", year: "numeric", month: "short", day: "numeric" });
   }
 
   function setFilter(apply: () => void) {
@@ -265,13 +272,13 @@
     const src = app.source;
     if (src instanceof HandleSource) {
       const deleted = await deletedRoot(src, app.lib!.deletedRoot);
-      const r = await app.runJob("Apply", (job) => apply(db, app.lib!.name, src, deleted, job));
+      const r = await app.runJob(i18n.t.job.apply, (job) => apply(db, app.lib!.name, src, deleted, job));
       if (!r) return;
-      app.toast(`Moved ${r.moved} items to ${app.lib!.deletedRoot?.name ?? DELETED_DIR_NAME}/${r.batchId}${r.skipped.length ? `; ${r.skipped.length} skipped (see History)` : ""}.`, r.skipped.length ? "error" : "info");
+      app.toast(t.moved(r.moved, `${app.lib!.deletedRoot?.name ?? DELETED_DIR_NAME}/${r.batchId}`, r.skipped.length), r.skipped.length ? "error" : "info");
       if (r.skipped.length) console.warn("box-out: skipped during apply", r.skipped);
     } else {
       const b = await exportBatch(db);
-      if (b) app.toast(`Delete list ${b.id} is ready to download on the History tab.`);
+      if (b) app.toast(t.exportReady(b.id));
     }
     app.tab = "history";
   }
@@ -280,64 +287,64 @@
 <div class="review" bind:this={root} bind:clientWidth={width}>
   <div class="reviewbar">
     <div class="bar">
-      <div class="segmented" role="tablist" aria-label="Review">
-        <button role="tab" aria-selected={view === "groups"} onclick={() => (chosenView = "groups")}>Look-alikes <span class="count">({groups.length})</span></button>
-        <button role="tab" aria-selected={view === "all"} onclick={() => (chosenView = "all")}>All photos &amp; videos <span class="count">({app.items.length})</span></button>
+      <div class="segmented" role="tablist" aria-label={t.tablist}>
+        <button role="tab" aria-selected={view === "groups"} onclick={() => (chosenView = "groups")}>{t.lookAlikes} <span class="count">({groups.length})</span></button>
+        <button role="tab" aria-selected={view === "all"} onclick={() => (chosenView = "all")}>{t.all} <span class="count">({app.items.length})</span></button>
       </div>
       {#if view === "all"}
-        <select value={finalFilter} onchange={(e) => setFilter(() => (finalFilter = e.currentTarget.value as "all" | Action))} aria-label="Show">
-          <option value="all">Everything</option>
-          <option value="delete">Marked delete</option>
-          <option value="keep">Marked keep</option>
+        <select value={finalFilter} onchange={(e) => setFilter(() => (finalFilter = e.currentTarget.value as "all" | Action))} aria-label={t.show}>
+          <option value="all">{t.everything}</option>
+          <option value="delete">{t.markedDelete}</option>
+          <option value="keep">{t.markedKeep}</option>
         </select>
-        <select value={category} onchange={(e) => setFilter(() => (category = e.currentTarget.value))} aria-label="Category">
-          <option value="">Any reason</option>
-          {#each CATEGORIES as c (c)}<option value={c}>{c}</option>{/each}
+        <select value={category} onchange={(e) => setFilter(() => (category = e.currentTarget.value))} aria-label={t.categoryLabel}>
+          <option value="">{t.anyReason}</option>
+          {#each CATEGORIES as cat (cat)}<option value={cat}>{i18n.t.category[cat]}</option>{/each}
         </select>
-        <input type="search" placeholder="Search name or reason" value={query} oninput={(e) => setFilter(() => (query = e.currentTarget.value))} />
+        <input type="search" placeholder={t.search} value={query} oninput={(e) => setFilter(() => (query = e.currentTarget.value))} />
       {/if}
       <span class="spacer"></span>
-      <span class="tally"><strong>{toDelete.length.toLocaleString()}</strong> to delete · <span class="mono">{formatBytes(deleteBytes)}</span></span>
+      <span class="tally"><strong>{toDelete.length.toLocaleString()}</strong> {t.toDelete} · <span class="mono">{formatBytes(deleteBytes)}</span></span>
       <button class="danger" disabled={!toDelete.length || !!app.job} onclick={() => applyDialog.showModal()}>
         <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 5.5h13M8 5.5V3.5h4v2M5.5 5.5l.8 11h7.4l.8-11M8.5 8.5v5M11.5 8.5v5" /></svg>
-        {app.source instanceof HandleSource ? `Move ${toDelete.length.toLocaleString()} to deleted…` : `Export ${toDelete.length.toLocaleString()} to delete list…`}
+        {app.source instanceof HandleSource ? t.moveTo(toDelete.length.toLocaleString()) : t.exportTo(toDelete.length.toLocaleString())}
       </button>
     </div>
   </div>
   <div class="statusbar">
     <div class="bar">
       {#if selectedItems.length}
-        <div class="selectbar" role="group" aria-label="Selection">
-          <span class="tc"><strong>{selectedItems.length.toLocaleString()}</strong> selected</span>
-          <button class="small k" onclick={() => bulk("keep")}>Keep</button>
-          <button class="small d" onclick={() => bulk("delete")}>Delete</button>
-          <button class="small" title="Remove your mark so the suggestion counts again" onclick={() => bulk(null)}>Clear mark</button>
-          <button class="small" title="Deselect all (Esc)" onclick={clearSelection}>
+        <div class="selectbar" role="group" aria-label={t.selection}>
+          <span class="tc"><strong>{selectedItems.length.toLocaleString()}</strong> {t.selected}</span>
+          <button class="small k" onclick={() => bulk("keep")}>{c.keep}</button>
+          <button class="small d" onclick={() => bulk("delete")}>{c.delete}</button>
+          <button class="small" title={t.clearMarkTitle} onclick={() => bulk(null)}>{t.clearMark}</button>
+          <button class="small" title={t.deselectTitle} onclick={clearSelection}>
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5 5.5l9 9M14.5 5.5l-9 9" /></svg>
-            Deselect
+            {t.deselect}
           </button>
         </div>
       {:else if view === "groups"}
         {#if groups.length}<span class="tc">GRP {frameCode(Math.min(focusedGroup, groups.length - 1))} / {frameCode(groups.length - 1)}</span>{/if}
-        <span class="hints"><kbd>↑</kbd><kbd>↓</kbd> group · <kbd>←</kbd><kbd>→</kbd> frame · <kbd>k</kbd><kbd>d</kbd><kbd>u</kbd> mark · <kbd>1</kbd>–<kbd>9</kbd> keep only that one · <kbd>Enter</kbd> open</span>
+        <span class="hints"><kbd>↑</kbd><kbd>↓</kbd> {t.hintGroup} · <kbd>←</kbd><kbd>→</kbd> {t.hintFrame} · <kbd>k</kbd><kbd>d</kbd><kbd>u</kbd> {t.hintMark} · <kbd>1</kbd>–<kbd>9</kbd> {t.hintKeepOnly} · <kbd>Enter</kbd> {t.hintOpen}</span>
       {:else}
         {#if focused}<span class="tc">FR {frameCode(focusIndex)} / {frameCode(browse.items.length - 1)}</span>{/if}
         <span class="hints">
-          <span>{filtered.length.toLocaleString()} {filtered.length === 1 ? "frame" : "frames"} on reel</span> ·
-          {#if reel === "single"}<kbd>←</kbd><kbd>→</kbd> frame · <kbd>↑</kbd><kbd>↓</kbd> day{:else}arrows move{/if}
-          · <kbd>k</kbd><kbd>d</kbd><kbd>u</kbd> mark · <kbd>Enter</kbd> open
+          <span>{t.framesOnReel(filtered.length)}</span> ·
+          {#if reel === "single"}<kbd>←</kbd><kbd>→</kbd> {t.hintFrame} · <kbd>↑</kbd><kbd>↓</kbd> {t.hintDay}{:else}{t.hintArrows}{/if}
+          · <kbd>k</kbd><kbd>d</kbd><kbd>u</kbd> {t.hintMark} · <kbd>Enter</kbd> {t.hintOpen}
         </span>
       {/if}
       {#if view === "all"}
         <span class="spacer"></span>
-        <div class="segmented" role="group" aria-label="Display">
-          <button aria-pressed={reel === "single"} onclick={() => setReel("single")} title="One filmstrip, scrolls sideways">
+        <div class="segmented" role="group" aria-label={t.display}>
+          <button aria-pressed={reel === "single"} onclick={() => setReel("single")} title={t.singleTitle}>
             <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="1.5" y="5" width="17" height="10" rx="2" /><path d="M7 5v10M13 5v10" /></svg>
-            Single line
+            {t.single}
           </button>
-          <button aria-pressed={reel === "multi"} onclick={() => setReel("multi")} title="Rows of frames, grouped by day">
+          <button aria-pressed={reel === "multi"} onclick={() => setReel("multi")} title={t.multiTitle}>
             <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="1.5" y="2" width="7" height="7" rx="1.5" /><rect x="11.5" y="2" width="7" height="7" rx="1.5" /><rect x="1.5" y="11" width="7" height="7" rx="1.5" /><rect x="11.5" y="11" width="7" height="7" rx="1.5" /></svg>
-            Multi line
+            {t.multi}
           </button>
         </div>
       {/if}
@@ -346,10 +353,10 @@
 
   <div class="body">
     {#if !app.items.length}
-      <div class="empty">Nothing scanned yet. Start a run on the Run tab.</div>
+      <div class="empty">{t.emptyAll}</div>
     {:else if view === "groups"}
       {#if !groups.length}
-        <div class="empty">No look-alike groups. Same-day shots that look alike show up here.</div>
+        <div class="empty">{t.emptyGroups}</div>
       {:else}
         <VirtualList bind:this={list} count={groups.length} rowHeight={GROUP_H}>
           {#snippet row(i)}
@@ -359,15 +366,15 @@
               <div class="grouphead">
                 <span class="code-tag">G{frameCode(i)}</span>
                 <strong>{formatDay(g[0].day)}</strong>
-                <span class="muted">{g.length} similar {g[0].kind === "video" ? "videos" : "photos"}</span>
-                <span class="pill keep">keep {g.filter((m) => m.final === "keep").length}</span>
-                <span class="pill delete">delete {g.filter((m) => m.final === "delete").length}</span>
+                <span class="muted">{t.similar(g.length, g[0].kind === "video")}</span>
+                <span class="pill keep">{t.keepN(String(g.filter((m) => m.final === "keep").length))}</span>
+                <span class="pill delete">{t.deleteN(String(g.filter((m) => m.final === "delete").length))}</span>
                 <span class="spacer"></span>
                 <span class="winds">
-                  <button class="round back" aria-label="Wind back" title="Wind back" onclick={(e) => windRow(e, -1)}>
+                  <button class="round back" aria-label={c.windBack} title={c.windBack} onclick={(e) => windRow(e, -1)}>
                     <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12.5 4.5 7 10l5.5 5.5" /></svg>
                   </button>
-                  <button class="round fwd" aria-label="Wind forward" title="Wind forward" onclick={(e) => windRow(e, 1)}>
+                  <button class="round fwd" aria-label={c.windForward} title={c.windForward} onclick={(e) => windRow(e, 1)}>
                     <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7.5 4.5 13 10l-5.5 5.5" /></svg>
                   </button>
                 </span>
@@ -389,7 +396,7 @@
                   {/each}
                   {#if g.length > MAX_ROW_CARDS}
                     <button class="card more" onclick={() => { focusedGroup = i; lightbox = { group: i, index: MAX_ROW_CARDS }; }}>
-                      +{g.length - MAX_ROW_CARDS} more<br /><span class="small muted">open to review the rest</span>
+                      {t.more(g.length - MAX_ROW_CARDS)}<br /><span class="small muted">{t.moreHint}</span>
                     </button>
                   {/if}
                 </div>
@@ -399,23 +406,23 @@
         </VirtualList>
       {/if}
     {:else if !filtered.length}
-      <div class="empty">Nothing matches these filters.</div>
+      <div class="empty">{t.emptyFilter}</div>
     {:else if strip}
       <div class="flatbed">
-        <section class="reel" aria-label="Single-line reel">
+        <section class="reel" aria-label={t.singleReel}>
           <div class="reelhead">
-            <span class="label">Single-line reel</span>
+            <span class="label">{t.singleReel}</span>
             {#if focusedDay?.kind === "cards"}<span class="mono muted">{formatDay(focusedDay.header.day)}</span>{/if}
             <span class="spacer"></span>
-            <button class="round" aria-label="Wind back" title="Wind back" onclick={() => stripList?.page(-1)}>
+            <button class="round" aria-label={c.windBack} title={c.windBack} onclick={() => stripList?.page(-1)}>
               <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12.5 4.5 7 10l5.5 5.5" /></svg>
             </button>
-            <button class="round" aria-label="Wind forward" title="Wind forward" onclick={() => stripList?.page(1)}>
+            <button class="round" aria-label={c.windForward} title={c.windForward} onclick={() => stripList?.page(1)}>
               <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7.5 4.5 13 10l-5.5 5.5" /></svg>
             </button>
           </div>
           <div class="housing strip">
-            <VirtualList bind:this={stripList} axis="x" count={strip.segments.length} offsets={strip.offsets} label="Filmstrip">
+            <VirtualList bind:this={stripList} axis="x" count={strip.segments.length} offsets={strip.offsets} label={t.filmstrip}>
               {#snippet row(s)}
                 {@const seg = strip!.segments[s]}
                 {#if typeof seg === "number"}
@@ -435,7 +442,7 @@
                   <div class="splice" role="heading" aria-level={3} data-day={seg.day}>
                     <span class="mono">{seg.day || "—"}</span>
                     <strong>{formatDay(seg.day)}</strong>
-                    <span class="muted small">{seg.count.toLocaleString()} {seg.count === 1 ? "frame" : "frames"}</span>
+                    <span class="muted small">{t.frames(seg.count)}</span>
                   </div>
                 {/if}
               {/snippet}
@@ -504,10 +511,10 @@
 
 {#snippet dayInfo(d: DayRow)}
   <strong>{formatDay(d.day)}</strong>
-  <span class="muted mono">{d.count.toLocaleString()} {d.count === 1 ? "item" : "items"}</span>
-  <span class="pill keep">keep {d.keep.toLocaleString()}</span>
-  <span class="pill delete">delete {d.del.toLocaleString()}</span>
-  {#if d.marked}<span class="muted small">{d.marked.toLocaleString()} marked by you</span>{/if}
+  <span class="muted mono">{t.items(d.count)}</span>
+  <span class="pill keep">{t.keepN(d.keep.toLocaleString())}</span>
+  <span class="pill delete">{t.deleteN(d.del.toLocaleString())}</span>
+  {#if d.marked}<span class="muted small">{t.markedByYou(d.marked.toLocaleString())}</span>{/if}
 {/snippet}
 
 {#if lightbox && lightboxList.length}
@@ -516,15 +523,15 @@
 
 <dialog bind:this={applyDialog}>
   {#if app.source instanceof HandleSource}
-    <h3>Move {toDelete.length.toLocaleString()} items to the deleted folder?</h3>
-    <p>{deleteFiles.toLocaleString()} files ({formatBytes(deleteBytes)}) move to <code>{app.lib?.deletedRoot?.name ?? `${app.lib?.name}/${DELETED_DIR_NAME}`}/&lt;batch&gt;/files</code>, keeping their folders. Sidecars and Live Photo clips go with their photo.</p>
-    <p class="small muted">Nothing is deleted. A manifest of every moved file is written next to them for syncing the change to Google Photos or other storage, and History can put everything back.</p>
+    <h3>{t.moveHeading(toDelete.length.toLocaleString())}</h3>
+    <p>{t.moveBody(deleteFiles.toLocaleString(), formatBytes(deleteBytes))} <code>{app.lib?.deletedRoot?.name ?? `${app.lib?.name}/${DELETED_DIR_NAME}`}/&lt;batch&gt;/files</code>{t.moveBodyTail}</p>
+    <p class="small muted">{t.moveNote}</p>
   {:else}
-    <h3>Export a delete list for {toDelete.length.toLocaleString()} items?</h3>
-    <p>This browser cannot move files. You get the manifests plus <code>move-to-deleted.sh</code> / <code>.ps1</code>, which move the same {deleteFiles.toLocaleString()} files when run from the library folder.</p>
+    <h3>{t.exportHeading(toDelete.length.toLocaleString())}</h3>
+    <p>{t.exportBody1} <code>move-to-deleted.sh</code> / <code>.ps1</code>{t.exportBody2(deleteFiles.toLocaleString())}</p>
   {/if}
   <div class="row" style="justify-content:flex-end">
-    <button onclick={() => applyDialog.close()}>Cancel</button>
-    <button class="danger" onclick={runApply}>{app.source instanceof HandleSource ? "Move files" : "Export"}</button>
+    <button onclick={() => applyDialog.close()}>{c.cancel}</button>
+    <button class="danger" onclick={runApply}>{app.source instanceof HandleSource ? t.moveFiles : t.export}</button>
   </div>
 </dialog>

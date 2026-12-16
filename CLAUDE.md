@@ -17,6 +17,8 @@ static assets; designed to be wrapped by Tauri later.
 - `src/jobs/` — scan (local run), suggest (LLM pass), apply/restore/export.
 - `src/llm/` — provider-agnostic review loop (`review.ts`), Gemini and Claude adapters (lazy-loaded via `load.ts`).
 - `src/ui/` — Svelte components; `state.svelte.ts` holds app state and the one-job-at-a-time runner.
+- `src/ui/i18n/` — every UI string. `en.ts` is the type `zh-TW.ts` must match; local-run reasons are stored in
+  English with a `code` and worded at render time (`reason.ts`); job phases are keys (`jobs/job.ts` `Phase`).
 
 Words for the domain (mark, suggestion, look-alike group, deleted folder …) are defined in `GLOSSARY.md`; UI copy uses them.
 
