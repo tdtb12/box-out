@@ -3,13 +3,70 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="description" content="Clean up a photo and video library in your browser. Nothing is uploaded unless you choose Full run with your own AI key." />
+    <title>box-out: clean up your photo and video library in the browser</title>
+    <meta name="description" content="Find blurry, dark, screenshot and duplicate photos and videos in your browser. Free local run uploads nothing; files are moved, never deleted." />
+    <meta name="application-name" content="box-out" />
+    <meta name="robots" content="index, follow" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="box-out" />
+    <meta property="og:title" content="box-out: clean up your photo and video library in the browser" />
+    <meta property="og:description" content="Find blurry, dark, screenshot and duplicate photos and videos in your browser. Free local run uploads nothing; files are moved, never deleted." />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:locale:alternate" content="zh_TW" />
+    <meta name="twitter:card" content="summary" />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23151311'/%3E%3Crect x='6' y='5' width='20' height='22' rx='3' fill='%23F59E0B'/%3E%3Cpath d='M9 8v16M23 8v16' stroke='%23151311' stroke-width='2' stroke-dasharray='2 2.5'/%3E%3Crect x='12' y='11' width='8' height='10' rx='1.5' fill='%23151311'/%3E%3C/svg%3E" />
     <meta name="theme-color" content="#100E0C" />
-    <title>box-out</title>
+    <!-- A data block, not a script: the CSP's script-src does not apply to it. -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "box-out",
+        "description": "Reviews a local photo and video library in the browser and suggests keep or delete, each with a short reason. Look-alike shots from the same day are grouped with one suggested keeper. Files you confirm are moved to a deleted folder, never deleted, with manifests for Google Photos and rclone.",
+        "applicationCategory": "MultimediaApplication",
+        "operatingSystem": "Any (web browser)",
+        "browserRequirements": "Requires JavaScript. Moving files needs the File System Access API (Chrome or Edge on desktop).",
+        "inLanguage": ["en", "zh-TW"],
+        "isAccessibleForFree": true,
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+        "featureList": [
+          "Finds blurry, dark, screenshot and accidental shots",
+          "Groups same-day look-alike photos and suggests a keeper",
+          "Optional AI review with your own Gemini or Claude API key",
+          "Moves rejects to a deleted folder instead of deleting them",
+          "Manifests for syncing deletions to Google Photos and rclone",
+          "Reads Google Takeout exports, including sidecars and Live Photos"
+        ]
+      }
+    </script>
   </head>
   <body>
     <div id="app"></div>
+    <!-- Shown when JavaScript is off, and read by crawlers that do not run it. Same copy as the Info page. -->
+    <noscript>
+      <main>
+        <h1>box-out: photo and video cleanup, in your browser</h1>
+        <p><strong>box-out needs JavaScript.</strong> Turn it on and reload to use it.</p>
+        <p>
+          box-out reviews every photo and video in a folder and suggests keep or delete, each with a reason of at most
+          20 words. Same-day look-alikes are grouped with one suggested keeper, and you pick the final one. The files you
+          confirm are moved, never deleted, into a deleted folder, with manifests for syncing the deletions to Google
+          Photos or any rclone remote.
+        </p>
+        <h2>Four steps</h2>
+        <ol>
+          <li><strong>Library:</strong> open a folder of photos and videos, such as an unzipped Google Takeout export. Nothing is installed or uploaded.</li>
+          <li><strong>Run:</strong> a free local run finds blurry, dark, screenshot and accidental shots, plus same-day look-alikes. A full run adds an AI review with your own Gemini or Claude key.</li>
+          <li><strong>Review:</strong> choose the keeper in each look-alike group, then mark keep or delete; your mark always beats the suggestion.</li>
+          <li><strong>Apply:</strong> move every file marked delete, with its Takeout sidecar or Live Photo clip, into the deleted folder. Any batch can be restored.</li>
+        </ol>
+        <h2>Your photos stay yours</h2>
+        <p>
+          box-out is a static page with no server. A local run makes no network requests at all. A full run sends each
+          image as a 512 px JPEG only to the AI provider you pick, and your API key never goes anywhere else.
+        </p>
+      </main>
+    </noscript>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
